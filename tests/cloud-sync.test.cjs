@@ -167,3 +167,15 @@ test('first access validation requires a user-selected matching strong password 
   assert.equal(Core.validateEnrollment('dummy@example.invalid','12characters!','different!'),false);
   assert.equal(Core.validateEnrollment('not-an-email','12characters!','12characters!'),false);
 });
+
+test('fresh factory placeholder adopts an existing shared company and receives its documents',async()=>{
+  const server=createServer(), source=device('userA',[company('Personalized company')],[doc('A1','020124-01')]);
+  source.bind();await source.sync(server.adapter('userA'));
+  const fresh=device('userA',[company('Factory default')]);
+  fresh.local.isPristineCompany=(id,record)=>id==='A'&&record.name==='Factory default'&&fresh.state.document.length===0;
+  fresh.bind();const result=await fresh.sync(server.adapter('userA'));
+  assert.equal(result.conflicts.length,0);
+  assert.equal(result.pulled,2);
+  assert.deepEqual(fresh.state.company,source.state.company);
+  assert.deepEqual(fresh.state.document,source.state.document);
+});

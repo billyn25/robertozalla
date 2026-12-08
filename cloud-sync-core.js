@@ -166,6 +166,13 @@
         if (row.deleted_at) return report(kind, id, companyId, 'REMOTE_DELETED');
         const remoteHash = await hash(row.payload);
         if (remoteHash === localHash) { await acknowledge(kind, row); return; }
+        if (!base && kind === 'company' && local.isPristineCompany?.(id,record) === true) {
+          // An untouched built-in placeholder on a fresh browser is not a local custom profile.
+          // The local adapter checks the actual factory values and no saved local documents.
+          await remote.assertOwner(ownerId);
+          if (!local.replace(kind, id, canonical(record), clone(row.payload))) return report(kind,id,companyId,'LOCAL_CHANGED_OR_OPEN');
+          await acknowledge(kind,row);pulled++;return;
+        }
         if (!base || base.deleted) return report(kind, id, companyId, 'INITIAL_CONFLICT');
         const localChanged = base.hash !== localHash;
         const remoteChanged = base.hash !== remoteHash || Number(row.revision) !== base.revision;

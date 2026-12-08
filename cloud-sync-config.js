@@ -3,7 +3,6 @@
  */
 window.PARTE_CLOUD_CONFIG = Object.freeze({
   enabled: true,
-  registrationEnabled: true,
   url: 'https://bgfeovsljmuckkxbvugu.supabase.co',
   publishableKey: 'sb_publishable_Ye2Kzd0LIbBx6AS3RNez_A_Jt6aJv2X'
 });

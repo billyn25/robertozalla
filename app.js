@@ -2435,6 +2435,13 @@ async function vConsentSignatures(doc,y,f,sigs){
     };
     const localAdapter = {
       list: durableList,
+      isPristineCompany(id, record) {
+        // Adopt shared custom data over the exact factory placeholder only on a genuinely blank history.
+        // Existing custom profiles and all documents continue through the conflict-safe merge.
+        if (state.documents.length || state.currentDocumentId || state.dirty || state.editingCompanyId) return false;
+        const template = defaultCompanies.find(company => company.id === id);
+        return !!template && Core.canonical(record) === Core.canonical(normalizeCompany(template));
+      },
       get(kind, id) { return durableList(kind).find(record => record.id === id) || null; },
       replace(kind, id, expected, payload) {
         // Do not overwrite a recovered document or an edited company's active sheet.
