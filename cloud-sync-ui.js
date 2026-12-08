@@ -39,11 +39,15 @@
 
     const button=document.createElement('button');
     button.type='button'; button.className='action-button action-button--quiet'; button.id='cloudSyncBtn';
-    button.textContent='Nube';
-    const host=document.getElementById('draftStatus');
-    if (!host) return noop;
-    host.insertAdjacentElement('afterend',button);
-    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=2';
+    button.setAttribute('aria-label','Nube');
+    button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg><span>Nube</span>';
+    const host=document.querySelector('nav.appbar__actions[aria-label="Acciones del documento"]');
+    const appbar=host?.closest('.appbar');
+    const pdfButton=document.getElementById('pdfBtn');
+    if (!host || !appbar || !pdfButton) return noop;
+    host.insertBefore(button,pdfButton);
+    appbar.classList.add('has-cloud-sync');
+    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=3';
     document.head.append(stylesheet);
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
     panel.innerHTML='<section class="parte-cloud-heading"><div><h2 id="parteCloudTitle">Copia privada en la nube</h2><p id="parteCloudState" role="status" aria-live="polite">Acceso privado</p></div><button type="button" data-action="close" aria-label="Cerrar">×</button></section>'

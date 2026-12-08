@@ -1,4 +1,14 @@
-#cloudSyncBtn { min-height: 30px; padding: 4px 12px; border: 1px solid #b8ccbf; border-radius: 9px; color: #285238; font-size: .85rem; white-space: nowrap; }
+#cloudSyncBtn { flex: 0 0 auto; min-height: var(--control-h, 40px); padding: 0 10px; gap: 6px; border-radius: 10px; font-size: .88rem; white-space: nowrap; }
+#cloudSyncBtn svg { width: 18px; height: 18px; flex: 0 0 auto; }
+@media screen and (max-width: 760px) {
+  /* Existing mobile header has company + four 36px controls; PDF stays in its floating button. */
+  .appbar.has-cloud-sync { grid-template-columns: minmax(0, 1fr) repeat(5, 36px) !important; }
+  .appbar.has-cloud-sync .appbar__actions #cloudSyncBtn {
+    display: inline-flex !important; grid-column: 6 !important; grid-row: 1 !important;
+    width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; gap: 0;
+  }
+  .appbar.has-cloud-sync #cloudSyncBtn span { display: none; }
+}
 #parteCloudPanel { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 0; border-radius: 18px; box-shadow: 0 28px 80px rgba(6,15,9,.3); color: #17211c; background: white; font: 15px/1.5 system-ui,sans-serif; }
 #parteCloudPanel::backdrop { background: rgba(22,35,27,.55); }
 #parteCloudPanel[open] { display:block; }

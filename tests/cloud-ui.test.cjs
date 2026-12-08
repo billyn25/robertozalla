@@ -10,17 +10,23 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
   function element(tag='div') {
     return {tag,type:'',dataset:{},children:[],handlers:{},hidden:false,open:false,value:'',checked:false,textContent:'',
       append(...nodes){this.children.push(...nodes)},remove(){},replaceChildren(){this.children=[]},
-      setAttribute(){},insertAdjacentElement(_,node){if(node.id)map.set(node.id,node)},querySelectorAll(){return []},
+      setAttribute(name,value){this[name]=value},insertAdjacentElement(_,node){if(node.id)map.set(node.id,node)},querySelectorAll(){return []},
+      insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);if(node.id)map.set(node.id,node)},
       addEventListener(name,handler){this.handlers[name]=handler},showModal(){this.open=true},close(){this.open=false},
       click(){if(this.tag==='a')calls.download++}
     };
   }
   const ids=['parteCloudState','parteCloudAccount','parteCloudLogin','parteCloudWorkspace','parteCloudConsent',
-    'parteCloudSync','parteCloudConfirm','parteCloudConflicts','parteCloudEnroll','parteCloudPasswordConfirm','parteCloudLoginSubmit','parteCloudLoginHelp','draftStatus'];
+    'parteCloudSync','parteCloudConfirm','parteCloudConflicts','parteCloudEnroll','parteCloudPasswordConfirm','parteCloudLoginSubmit','parteCloudLoginHelp','draftStatus','pdfBtn','newDocumentBtn','documentsBtn','saveDocumentBtn'];
   ids.forEach(id=>map.set(id,element()));const login=map.get('parteCloudLogin');
+  const appbar=element('header'), nav=element('nav');
+  appbar.classList={values:new Set(),add(value){this.values.add(value)}};
+  nav.closest=selector=>selector==='.appbar'?appbar:null;
+  nav.children=['newDocumentBtn','documentsBtn','saveDocumentBtn','pdfBtn'].map(id=>map.get(id));
   login.elements={email:element('input'),password:element('input'),passwordConfirm:element('input')};
   const storage={getItem:k=>writes.get(k)??null,setItem:(k,v)=>writes.set(k,v),removeItem:k=>writes.delete(k)};
   const document={head:element('head'),body:element('body'),getElementById:id=>map.get(id),
+    querySelector:selector=>selector==='nav.appbar__actions[aria-label="Acciones del documento"]'?nav:null,
     createElement(tag){const node=element(tag);if(tag==='dialog')map.set('panel',node);return node},addEventListener(){}};
   let user=null;
   const client={
@@ -48,7 +54,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
   const action=async name=>panel.handlers.click({target:{closest:()=>({dataset:{action:name}})}});
   const submit=async()=>login.handlers.submit({preventDefault(){}});
-  return {instance,button,panel,login,action,submit,map,storage,calls};
+  return {instance,button,panel,login,action,submit,map,storage,calls,nav,appbar};
 }
 test('signup is explicit, requires matching password, sends no local records, clears password',async()=>{
   const h=harness();
@@ -85,4 +91,11 @@ test('registration can be disabled after owner enrollment',async()=>{
   await h.button.handlers.click();await h.action('enroll');
   assert.equal(h.map.get('parteCloudEnroll').hidden,true);
   assert.equal(h.calls.signup,0);
+});
+
+test('cloud button mounts in visible document-action header before PDF, preserving all existing controls',()=>{
+  const h=harness();
+  assert.equal(h.button['aria-label'],'Nube');
+  assert.ok(h.appbar.classList.values.has('has-cloud-sync'));
+  assert.deepEqual(h.nav.children,[h.map.get('newDocumentBtn'),h.map.get('documentsBtn'),h.map.get('saveDocumentBtn'),h.button,h.map.get('pdfBtn')]);
 });
