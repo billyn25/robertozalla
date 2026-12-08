@@ -2453,7 +2453,15 @@ async function vConsentSignatures(doc,y,f,sigs){
           // Confirm durable write before altering in-memory state; no RAM fallback for cloud imports.
           localStorage.setItem(STORAGE[type], JSON.stringify(records));
           state[type] = records;
-          if (kind === 'company') { renderCompanySelect(); renderCompanyHeader(); }
+          if (kind === 'company') {
+            if (state.activeCompanyId === id) {
+              const bank = els.documentForm.elements.namedItem('bankAccount');
+              const existingBank = String(bank?.value || '').trim();
+              if (bank && (!existingBank || existingBank === String(original?.iban || '').trim())) bank.value = payload.iban || '';
+            }
+            renderCompanySelect();
+            renderCompanyHeader();
+          }
           if (els.documentsModal.classList.contains('is-open')) renderDocumentsList();
           return true;
         } catch (_) { return false; }

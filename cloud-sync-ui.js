@@ -43,12 +43,12 @@
     const host=document.getElementById('draftStatus');
     if (!host) return noop;
     host.insertAdjacentElement('afterend',button);
-    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=1';
+    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=2';
     document.head.append(stylesheet);
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
     panel.innerHTML='<section class="parte-cloud-heading"><div><h2 id="parteCloudTitle">Copia privada en la nube</h2><p id="parteCloudState" role="status" aria-live="polite">Acceso privado</p></div><button type="button" data-action="close" aria-label="Cerrar">×</button></section>'
       +'<p>Los documentos siguen guardados en este dispositivo. La sincronización es opcional y no reemplaza una versión distinta sin aviso.</p>'
-      +'<form id="parteCloudLogin"><label>Correo electrónico<input type="email" name="email" autocomplete="username" required></label><label>Contraseña (si ya tienes)<input type="password" name="password" autocomplete="current-password"></label><button type="submit">Acceder / enviar enlace</button><p>Sin contraseña, te enviaremos un enlace privado a tu correo autorizado.</p></form>'
+      +'<form id="parteCloudLogin"><label>Correo electrónico<input type="email" name="email" autocomplete="username" required></label><label>Contraseña<input type="password" name="password" autocomplete="current-password"></label><label id="parteCloudPasswordConfirm" hidden>Repite la contraseña<input type="password" name="passwordConfirm" autocomplete="new-password"></label><button type="submit" id="parteCloudLoginSubmit">Acceder / enviar enlace</button><p id="parteCloudLoginHelp">Sin contraseña, solicita un enlace privado de acceso si ya tienes cuenta.</p><button type="button" id="parteCloudEnroll" data-action="enroll" hidden>Primer acceso: crear cuenta</button></form>'
       +'<section id="parteCloudWorkspace" hidden><p id="parteCloudAccount"></p><div class="parte-cloud-actions"><button type="button" data-action="backup">Descargar copia local</button><button type="button" data-action="logout">Cerrar sesión</button></div>'
       +'<section id="parteCloudConsent" hidden><p>Para activar la sincronización en este navegador, descarga una copia local. Se comprobarán los documentos existentes antes de enviarlos a tu cuenta. No se renumerarán ni eliminarán originales.</p><label class="parte-cloud-check"><input type="checkbox" id="parteCloudConfirm"> He guardado la copia local y autorizo esta importación privada.</label><button type="button" data-action="activate">Activar sincronización</button></section>'
       +'<button type="button" id="parteCloudSync" data-action="sync" hidden>Sincronizar ahora</button><div id="parteCloudConflicts" aria-live="polite"></div></section>';
@@ -58,7 +58,24 @@
     const stateEl=$('parteCloudState'), accountEl=$('parteCloudAccount'), login=$('parteCloudLogin');
     const workspace=$('parteCloudWorkspace'), consent=$('parteCloudConsent'), syncBtn=$('parteCloudSync');
     const confirmBox=$('parteCloudConfirm'), conflictBox=$('parteCloudConflicts');
-    let sdk, client, owner=null, busy=false, timer, rerun=false, backupRequested=false, conflicts=[], suppressAuto=false;
+    const enrollBtn=$('parteCloudEnroll'), passwordConfirm=$('parteCloudPasswordConfirm');
+    const loginSubmit=$('parteCloudLoginSubmit'), loginHelp=$('parteCloudLoginHelp');
+    let enrolling=false;
+    enrollBtn.hidden=config.registrationEnabled!==true;
+    function enrollmentMode(value) {
+      enrolling=value;
+      login.elements.password.value='';
+      login.elements.passwordConfirm.value='';
+      login.elements.password.required=value;
+      login.elements.password.minLength=value?12:0;
+      login.elements.password.autocomplete=value?'new-password':'current-password';
+      login.elements.passwordConfirm.required=value;
+      passwordConfirm.hidden=!value;
+      loginSubmit.textContent=value?'Crear acceso y confirmar correo':'Acceder / enviar enlace';
+      loginHelp.textContent=value?'Solo la cuenta autorizada podrá sincronizar. Elige una contraseña de al menos 12 caracteres. Confirma tu correo y vuelve a esta aplicación para entrar.':'Sin contraseña, solicita un enlace privado de acceso si ya tienes cuenta.';
+      enrollBtn.textContent=value?'Ya tengo cuenta':'Primer acceso: crear cuenta';
+    }
+    let sdk, client, owner=null, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false;
     const report = text => {stateEl.textContent=text;button.title=text;};
     const same = (a,b) => Core.canonical(a)===Core.canonical(b);
     function readMeta() {
@@ -78,7 +95,7 @@
     const reasonText = {
       INITIAL_CONFLICT:'Versiones diferentes en el primer enlace',
       VERSION_CONFLICT:'Se editaron dos versiones', NUMBER_CONFLICT:'Número ya utilizado',
-      LOCAL_NUMBER_COLLISION:'Número repetido en documentos históricos',
+      LOCAL_NUMBER_COLLISION:'Número repetido en documentos históricos', LOCAL_ID_COLLISION:'Identificador repetido en documentos históricos',
       REMOTE_DELETED:'Retirado en otro dispositivo', LOCAL_CHANGED_OR_OPEN:'Cierra o recupera la hoja antes de sincronizar',
       COMPANY_CONFLICT:'Revisa antes la empresa', COMPANY_REQUIRED:'Falta la empresa',
       LOCAL_MISSING:'Documento local ausente', REMOTE_MISSING:'Registro de nube ausente',
@@ -125,7 +142,7 @@
       client.auth.onAuthStateChange((event,session)=>{
         // Do not await network inside auth callback; only invalidate cached identity.
         if(event==='SIGNED_OUT'||!session?.user||owner&&owner.id!==session.user.id) {
-          owner=null;backupRequested=false;confirmBox.checked=false;renderAccount();
+          owner=null;backupFingerprint=null;confirmBox.checked=false;renderAccount();
         }
       });
       return client;
@@ -135,6 +152,9 @@
       const {data,error}=await c.auth.getUser();
       if(error||!data?.user||data.user.is_anonymous) throw Error('PARTE_AUTH_REQUIRED');
       if(expected&&data.user.id!==expected) throw Error('PARTE_AUTH_REQUIRED');
+      // RLS alone cannot distinguish an empty allowed workspace from a forbidden account.
+      const access=await c.rpc('parte_sync_can_use');
+      if(access.error||access.data!==true) throw Error('PARTE_ACCOUNT_NOT_ALLOWED');
       owner=data.user;suppressAuto=false;
       return owner;
     }
@@ -178,18 +198,26 @@
       busy=value;
       for(const el of panel.querySelectorAll('button,input')) if(el.type!=='button'||el.dataset.action!=='close')el.disabled=value;
     }
+    function fingerprint(snapshot) {
+      return Core.canonical({companies:snapshot.companies,documents:snapshot.documents,counters:snapshot.counters});
+    }
+    function currentBackup() {
+      return backupFingerprint !== null && backupFingerprint === fingerprint(local.snapshot());
+    }
     function downloadBackup() {
-      const url=URL.createObjectURL(new Blob([JSON.stringify(local.snapshot(),null,2)],{type:'application/json'}));
+      const snapshot=local.snapshot();
+      const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
       const a=document.createElement('a');a.href=url;a.download='parte-digital-copia-local-'+new Date().toISOString().slice(0,10)+'.json';
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-      backupRequested=true;
+      backupFingerprint=fingerprint(snapshot);
     }
     async function activate() {
-      if(busy||!owner||!backupRequested||!confirmBox.checked) {report('Descarga y confirma primero tu copia local.');return;}
+      if(busy||!owner||!currentBackup()||!confirmBox.checked) {report('Descarga y confirma primero tu copia local.');return;}
       if(!confirm('¿Activar la sincronización privada de documentos y empresas de este dispositivo con esta cuenta?'))return;
       setBusy(true);
       try {
         const expected=owner.id;await verifyOwner(expected);
+        if(!currentBackup())throw Error('PARTE_BACKUP_REQUIRED');
         const current=readMeta();Core.bind(current.data,expected,persistence(current.raw));
         confirmBox.checked=false;renderAccount();
       } catch(_){report('No se ha activado la nube. Los datos locales siguen intactos.');return;}
@@ -210,7 +238,7 @@
         report(conflicts.length?'Sincronización parcial · '+conflicts.length+' pendientes sin sobrescribir':
           'Copia privada al día · '+result.pushed+' enviados, '+result.pulled+' recuperados');
       }catch(error){
-        if(error.message==='PARTE_AUTH_REQUIRED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión con la cuenta vinculada. Los documentos locales siguen intactos.');}
+        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión con la cuenta autorizada. Los documentos locales siguen intactos.');}
         else report('Sincronización pendiente · los documentos locales se conservan');
       }finally{
         setBusy(false); if(rerun){rerun=false;notifyChange();}
@@ -219,10 +247,8 @@
     async function adoptCloud(entry) {
       if(busy||!owner)return;
       const localBefore=local.get(entry.kind,entry.id);
-      if(!confirm('¿Descargar un respaldo y utilizar la versión de nube para este registro? La copia local actual seguirá incluida en el respaldo. No se cambiará la versión de nube.'))return;
-      // Offer the backup before any mutation; a second explicit confirmation is required.
-      downloadBackup();
-      if(!confirm('Confirma que has guardado el respaldo descargado y deseas adoptar esta versión.'))return;
+      if(!currentBackup()) {report('Descarga una copia local actual antes de adoptar la versión de nube.');return;}
+      if(!confirm('Confirma que has guardado el respaldo descargado y quieres adoptar la versión de nube de este registro. La versión actual de este dispositivo seguirá incluida en el respaldo.'))return;
       setBusy(true);
       try {
         const expected=owner.id;await verifyOwner(expected);
@@ -247,9 +273,30 @@
     login.addEventListener('submit',async event=>{
       event.preventDefault();if(busy)return;
       const password=login.elements.password;const email=login.elements.email.value.trim();
-      setBusy(true);report('Verificando acceso…');
+      const confirmation=login.elements.passwordConfirm;
+      if(enrolling) {
+        if(config.registrationEnabled!==true||!Core.validateEnrollment(email,password.value,confirmation.value)) {
+          report('Introduce un correo válido y repite una contraseña de al menos 12 caracteres.');return;
+        }
+        if(!confirm('¿Crear tu acceso privado con este correo? Tendrás que confirmar el mensaje de verificación antes de poder iniciar sesión.'))return;
+      }
+      setBusy(true);report(enrolling?'Creando acceso…':'Verificando acceso…');
       try {
         const c=await ensureClient();
+        if(enrolling) {
+          // No automatic enrollment, no password logging, no local data transfer.
+          // Use provider's confirmation flow. If its redirect points elsewhere,
+          // the user confirms the email and returns here manually to log in.
+          const result=await c.auth.signUp({email,password:password.value});
+          if(result.error)throw Error('PARTE_REGISTRATION_FAILED');
+          if(result.data?.session) {
+            await c.auth.signOut({scope:'local'});
+            throw Error('PARTE_CONFIRMATION_REQUIRED');
+          }
+          enrollmentMode(false);
+          report('Si la cuenta es válida, recibirás un correo de confirmación. Confirma el mensaje; después vuelve a esta aplicación y accede con tu contraseña.');
+          return;
+        }
         if(!password.value){
           const redirect=location.origin+location.pathname+'?nube=1';
           const result=await c.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:redirect}});
@@ -260,19 +307,21 @@
         if(result.error)throw Error('PARTE_AUTH_REQUIRED');
         await verifyOwner();renderAccount();
         if(readMeta().data.ownerId===owner.id){setBusy(false);await run();}
-      }catch(_){owner=null;renderAccount();report('No se pudo acceder. Comprueba tus datos y la conexión.');}
-      finally{password.value='';setBusy(false);}
+      }catch(error){owner=null;renderAccount();report(error.message==='PARTE_ACCOUNT_NOT_ALLOWED'?'Este correo no está autorizado para el espacio privado.':
+        enrolling?'No se pudo crear el acceso. Comprueba el correo y los requisitos de contraseña; si ya te registraste, inicia sesión.':'No se pudo acceder. Comprueba tus datos y la conexión.');}
+      finally{password.value='';confirmation.value='';setBusy(false);}
     });
     panel.addEventListener('click',async event=>{
       const action=event.target.closest('[data-action]')?.dataset.action;
       if(action==='close'){panel.close();return;}
       if(busy)return;
+      if(action==='enroll'&&config.registrationEnabled===true)enrollmentMode(!enrolling);
       if(action==='backup')downloadBackup();
       if(action==='activate')await activate();
       if(action==='sync')await run();
       if(action==='logout'){
         setBusy(true);
-        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupRequested=false;confirmBox.checked=false;conflicts=[];showConflicts();renderAccount();}
+        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;confirmBox.checked=false;conflicts=[];showConflicts();renderAccount();}
         catch(_){report('No se pudo cerrar la sesión.');}finally{setBusy(false);}
       }
     });

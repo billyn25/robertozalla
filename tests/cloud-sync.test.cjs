@@ -160,3 +160,10 @@ test('duplicate historical IDs and a lost acknowledgement do not select a winner
  assert.equal(a.state.document.length,1);
  r=await a.sync(adapter);assert.equal(r.pushed,0);assert.equal([...server.rows.values()].filter(row=>row.kind==='document').length,1);
 });
+
+test('first access validation requires a user-selected matching strong password and an email',()=>{
+  assert.equal(Core.validateEnrollment('dummy@example.invalid','12characters!','12characters!'),true);
+  assert.equal(Core.validateEnrollment('dummy@example.invalid','short','short'),false);
+  assert.equal(Core.validateEnrollment('dummy@example.invalid','12characters!','different!'),false);
+  assert.equal(Core.validateEnrollment('not-an-email','12characters!','12characters!'),false);
+});

@@ -1,11 +1,11 @@
 # Parte Digital: copia privada en la nube
 
 ## Activación (solo tras verificar el proyecto)
-- Aplicar, en orden, los dos scripts SQL de `supabase/migrations/`. No contienen datos personales. El primero es aditivo y el segundo mueve la lógica de escritura a un esquema no expuesto y deja un envoltorio público SECURITY INVOKER.
+- Aplicar, en orden, los tres scripts SQL de `supabase/migrations/`. No contienen datos personales. El primero es aditivo, el segundo mueve la lógica de escritura a un esquema no expuesto con un envoltorio público SECURITY INVOKER y el tercero limita el acceso a correos verificados en una lista privada. El correo real se añade por administración privada, nunca en el repositorio.
 - Verificar el propietario, RLS para lecturas, ausencia de escrituras directas, RPC con control de versión y números únicos, denegación de anónimos. No utilizar claves de servicio en el navegador.
-- Crear/invitar la cuenta autorizada desde Supabase Authentication. La aplicación no registra visitantes: el enlace de acceso usa `shouldCreateUser: false`. Configurar Site URL y URL de redirección permitida, incluyendo `https://plantillazalla.netlify.app/?nube=1`. Mantener registro público desactivado cuando no sea necesario; no configurar contraseñas privilegiadas en el código.
+- La lista privada de cuentas debe configurarse antes del despliegue. El primer acceso permite el registro explícito de una cuenta con correo y contraseña elegida por el usuario, solamente mientras `registrationEnabled` esté activado y Supabase confirme el email (`mailer_autoconfirm=false`). No se incorpora el correo del propietario al frontend. Una cuenta no autorizada nunca puede vincular el navegador ni sincronizar. Tras confirmar el enlace de email, volver a la aplicación y entrar con la contraseña, incluso si el proveedor redirige fuera de esta web. El enlace de acceso habitual usa `shouldCreateUser: false`; para magic link funcional configurar también Site URL y redirección permitida `https://plantillazalla.netlify.app/?nube=1`. Desactivar registro en aplicación/proveedor después del alta si no se necesitan nuevas cuentas.
 - El SDK oficial de Supabase 2.120.0 se carga de forma diferida con versión exacta e integridad SRI. La configuración pública contiene únicamente URL del proyecto y publishable key. El botón Nube aparece solo si la configuración es válida y el almacenamiento local está disponible.
-- El usuario debe iniciar sesión por correo/contraseña o enlace a una cuenta previamente autorizada. Por cada navegador, descargar el respaldo JSON, guardarlo y confirmar explícitamente antes de vincular la cuenta e importar. Una cuenta distinta no accede a las copias locales de nube ni las envía.
+- El usuario debe iniciar sesión por correo/contraseña o enlace a una cuenta con correo confirmado y autorizada por el servidor. Por cada navegador, descargar el respaldo JSON, guardarlo y confirmar explícitamente antes de vincular la cuenta e importar. Una cuenta distinta no accede a las copias locales de nube ni las envía.
 - El proceso no sincroniza hojas no guardadas. Al pulsar Guardar, se guarda primero en localStorage, como antes. Los cambios duraderos se reconcilian al volver la conexión, al volver a la ventana o al pulsar Sincronizar ahora.
 
 ## Integridad, conflictos y límites
@@ -18,6 +18,6 @@
 - Para desactivar sin borrar datos, poner `enabled: false` en cloud-sync-config.js, mantener todos los datos locales, tabla y cuenta. No ejecutar DROP ni eliminar usuarios/registros como rollback. Revertir el frontend al último commit verificado si fuese necesario.
 
 ## Pruebas
-`node --test tests/document-identity.test.cjs tests/cloud-sync.test.cjs`
+`node --test tests/document-identity.test.cjs tests/cloud-sync.test.cjs tests/cloud-ui.test.cjs`
 
 Usan empresas/usuarios y documentos ficticios. Cubren importación idempotente, datos/fechas exactos, dos dispositivos, aislamiento entre cuentas, colisión de numeración, edición simultánea, versiones de empresa, duplicados históricos, desconexión, borrado explícito y error tras escritura sin acuse. No usar documentos reales en pruebas. Validar la inscripción de un usuario real y flujo móvil/desktop en un perfil aislado antes de solicitar una primera importación.

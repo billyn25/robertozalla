@@ -20,6 +20,10 @@
   }
   const numberOf = record => String(record?.fields?.documentNumber ?? '').trim() || null;
   const companyOf = (kind, record) => kind === 'company' ? record.id : record.companyId;
+  function validateEnrollment(email,password,confirmation) {
+    return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      && typeof password === 'string' && password.length >= 12 && password === confirmation;
+  }
   function valid(kind, record) {
     return !!record && typeof record === 'object' && typeof record.id === 'string'
       && record.id.length > 0 && record.id.length <= 200
@@ -199,5 +203,5 @@
     return { pushed, pulled, deleted, conflicts, metadata: clone(meta) };
   }
 
-  return { emptyMetadata, normalizeMetadata, bind, rememberDeletion, synchronize, canonical, numberOf };
+  return { emptyMetadata, normalizeMetadata, bind, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment };
 });
