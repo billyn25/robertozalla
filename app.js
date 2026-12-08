@@ -17,6 +17,13 @@
   let pdfFile = null;
   let pdfUrl = '';
   let recoverPdfDraft = false;
+  let cloudSync = { notifyChange() {}, beforeDelete() { return true; } };
+  function notifyCloudChange() { cloudSync.notifyChange(); }
+  function canDeleteInCloud(kind, record) {
+    if (cloudSync.beforeDelete(kind, record)) return true;
+    showToast('Espera a que termine la sincronización o revisa el almacenamiento antes de eliminar.', 'error');
+    return false;
+  }
 
   const MIN_INITIAL_LINES = 8;
   const memoryStorage = new Map();
@@ -1376,6 +1383,7 @@
       return;
     }
     if (!confirm(`¿Eliminar la empresa “${company.name}”?`)) return;
+    if (!canDeleteInCloud('company', company)) return;
 
     if (state.activeCompanyId === id) {
       const nextCompany = state.companies.find(item => item.id !== id);
@@ -1409,8 +1417,9 @@
   }
 
   function persistCompanies() {
-    saveJSON(STORAGE.companies, state.companies);
+    const saved = saveJSON(STORAGE.companies, state.companies);
     setStorageItem(STORAGE.activeCompany, state.activeCompanyId);
+    if (saved) notifyCloudChange();
   }
 
   async function handleLogoFile(event) {
@@ -1488,6 +1497,7 @@
     hydrateDocument(makeBlankDocument(state.activeCompanyId), null);
     saveDraftNow();
     showToast('Hoja nueva preparada.');
+    notifyCloudChange();
   }
 
   function saveCurrentDocument() {
@@ -1542,7 +1552,8 @@
 
     commitDocumentNumber(data.companyId, docNumber);
     state.documents.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    saveJSON(STORAGE.documents, state.documents);
+    const savedLocally = saveJSON(STORAGE.documents, state.documents);
+    if (savedLocally) notifyCloudChange();
     state.dirty = false;
     saveDraftNow();
     updateDraftStatus('Documento guardado');
@@ -1659,8 +1670,9 @@
     if (button.dataset.docAction === 'delete') {
       const label = `${documentData.fields?.documentType || 'documento'} ${documentData.fields?.documentNumber || ''}`.trim();
       if (!confirm(`¿Eliminar ${label}?`)) return;
+      if (!canDeleteInCloud('document', documentData)) return;
       state.documents = state.documents.filter(item => item.id !== id);
-      saveJSON(STORAGE.documents, state.documents);
+      if (saveJSON(STORAGE.documents, state.documents)) notifyCloudChange();
       if (state.currentDocumentId === id) state.currentDocumentId = null;
       renderDocumentsList();
       showToast('Documento eliminado.');
@@ -2410,4 +2422,67 @@ async function vConsentSignatures(doc,y,f,sigs){
   }
 
   init();
+  // Only a configured, explicitly opted-in cloud workspace can access this adapter.
+  // Existing local keys, identities, dates, PDF functions and normal startup stay unchanged.
+  if (window.ParteCloudUI?.mount && window.ParteCloudCore) {
+    const Core = window.ParteCloudCore;
+    const keyFor = kind => kind === 'company' ? 'companies' : 'documents';
+    const durableList = kind => {
+      const type = keyFor(kind), records = state[type];
+      const saved = JSON.parse(localStorage.getItem(STORAGE[type]) || '[]');
+      if (Core.canonical(saved) !== Core.canonical(records)) throw Error('PARTE_LOCAL_CHANGED_OR_UNSAVED');
+      return structuredClone(records);
+    };
+    const localAdapter = {
+      list: durableList,
+      get(kind, id) { return durableList(kind).find(record => record.id === id) || null; },
+      replace(kind, id, expected, payload) {
+        // Do not overwrite a recovered document or an edited company's active sheet.
+        if (kind === 'document' && state.currentDocumentId === id) return false;
+        if (kind === 'company' && state.activeCompanyId === id && (state.currentDocumentId || state.dirty)) return false;
+        try {
+          const type = keyFor(kind), records = durableList(kind);
+          const index = records.findIndex(record => record.id === id);
+          const original = index >= 0 ? records[index] : null;
+          if (original ? Core.canonical(original) !== expected : expected !== null) return false;
+          if (!payload || payload.id !== id) return false;
+          if (kind === 'document' && (!payload.fields || !state.companies.some(c => c.id === payload.companyId))) return false;
+          if (index >= 0) records[index] = structuredClone(payload);
+          else records.push(structuredClone(payload));
+          if (kind === 'document') records.sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+          // Confirm durable write before altering in-memory state; no RAM fallback for cloud imports.
+          localStorage.setItem(STORAGE[type], JSON.stringify(records));
+          state[type] = records;
+          if (kind === 'company') { renderCompanySelect(); renderCompanyHeader(); }
+          if (els.documentsModal.classList.contains('is-open')) renderDocumentsList();
+          return true;
+        } catch (_) { return false; }
+      },
+      reserveNumbers(rows) {
+        // Preserve numbering even if a document only exists in the cloud or is retired there.
+        try {
+          const counters = { ...loadJSON(STORAGE.counters, {}) };
+          for (const [key,value] of Object.entries(state.counters)) counters[key] = Math.max(Number(counters[key] || 0), Number(value || 0));
+          for (const row of rows) {
+            const match = String(row.document_number || '').match(/^(\d{6})-(\d{2,})$/);
+            if (!match) continue;
+            const key = companyNumberKey(row.company_id, match[1]);
+            counters[key] = Math.max(Number(counters[key] || 0), Number(match[2]) || 0);
+          }
+          localStorage.setItem(STORAGE.counters, JSON.stringify(counters));
+          state.counters = counters;
+        } catch (_) { /* The server still refuses duplicate numbers. Do not block offline edits. */ }
+      },
+      snapshot() {
+        return {
+          format: 'parte-digital-local-backup-v1', exportedAt: new Date().toISOString(),
+          companies: structuredClone(state.companies), documents: structuredClone(state.documents),
+          counters: structuredClone(state.counters), activeCompany: state.activeCompanyId,
+          draft: serializeDocument()
+        };
+      }
+    };
+    try { cloudSync = window.ParteCloudUI.mount(localAdapter) || cloudSync; }
+    catch (_) { /* A cloud setup error must not stop local documents or PDF export. */ }
+  }
 })();

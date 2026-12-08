@@ -1,0 +1,23 @@
+#cloudSyncBtn { min-height: 30px; padding: 4px 12px; border: 1px solid #b8ccbf; border-radius: 9px; color: #285238; font-size: .85rem; white-space: nowrap; }
+#parteCloudPanel { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 0; border-radius: 18px; box-shadow: 0 28px 80px rgba(6,15,9,.3); color: #17211c; background: white; font: 15px/1.5 system-ui,sans-serif; }
+#parteCloudPanel::backdrop { background: rgba(22,35,27,.55); }
+#parteCloudPanel[open] { display:block; }
+#parteCloudPanel h2,#parteCloudPanel h3 { margin: 0; line-height: 1.2; }
+#parteCloudPanel p { margin: 8px 0 12px; }
+#parteCloudPanel #parteCloudState { font-size: .88rem; color:#4b6653; }
+.parte-cloud-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.parte-cloud-heading button { width: 40px; height: 40px; flex:none; font-size:22px!important; padding:0!important; }
+#parteCloudPanel form { display:grid; gap:10px; }
+#parteCloudPanel [hidden] { display:none!important; }
+#parteCloudPanel form label { display:grid; gap:4px; color:#374d3c; font-weight:600; }
+#parteCloudPanel input:not([type=checkbox]) { min-width:0; width:100%; padding:10px; border:1px solid #b9c9c0; border-radius:9px; font:inherit; }
+#parteCloudPanel button { padding:9px 12px; border:1px solid #b7cbbd; border-radius:9px; background:#f4f8f5; color:#244a30; font:600 .9rem/1.3 system-ui,sans-serif; cursor:pointer; }
+#parteCloudPanel button[type=submit],#parteCloudPanel [data-action=activate],#parteCloudPanel [data-action=sync] { background:#306848; color:white; border-color:#306848; }
+#parteCloudPanel button:disabled { opacity:.5; cursor:wait; }
+.parte-cloud-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.parte-cloud-check { display:flex; gap:9px; align-items:flex-start; margin:10px 0; }
+.parte-cloud-check input { flex:none; margin-top:5px; }
+#parteCloudConflicts { margin-top:14px; }
+#parteCloudConflicts ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+#parteCloudConflicts li { padding:9px; border:1px solid #e3d5b6; background:#fffaf0; border-radius:9px; display:grid; gap:6px; overflow-wrap:anywhere; }
+@media print { #parteCloudPanel, #cloudSyncBtn { display:none!important; } }
