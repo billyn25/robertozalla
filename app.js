@@ -488,34 +488,7 @@
   function bindEvents() {
 
 
-    els.companySelect.addEventListener('change', () => {
-      const previousCompanyId = state.activeCompanyId;
-      const nextCompanyId = els.companySelect.value;
-      if (!nextCompanyId || nextCompanyId === previousCompanyId) return;
-
-      if (state.currentDocumentId) {
-        state.currentDocumentId = null;
-        showToast('La hoja queda como copia nueva al cambiar de empresa.');
-      }
-
-      const bankField = els.documentForm.elements.namedItem('bankAccount');
-      const previousCompany = state.companies.find(company => company.id === previousCompanyId);
-      const nextCompany = state.companies.find(company => company.id === nextCompanyId);
-      const currentBank = String(bankField?.value || '').trim();
-      const previousDefaultBank = String(previousCompany?.iban || '').trim();
-
-      const workProfileChanged = workProfileForCompany(previousCompanyId) !== workProfileForCompany(nextCompanyId);
-      state.activeCompanyId = nextCompanyId;
-      setStorageItem(STORAGE.activeCompany, nextCompanyId);
-      if (workProfileChanged) clearWorkTypeChecks();
-      renderCompanyHeader();
-      if (bankField && (!currentBank || currentBank === previousDefaultBank)) bankField.value = nextCompany?.iban || '';
-      const numberField = els.documentForm.elements.namedItem('documentNumber');
-      if (numberField && /^\d{4}-\d{4,}$/.test(String(numberField.value || '').trim())) {
-        numberField.value = nextDocumentNumber(nextCompanyId);
-      }
-      markDirty();
-    });
+    els.companySelect.addEventListener('change', () => switchDocumentCompany(els.companySelect.value));
 
     els.documentForm.addEventListener('input', event => {
       if (event.target.closest('#itemsBody')) return;
@@ -727,6 +700,41 @@
         saveCurrentDocument();
       }
     });
+  }
+
+  // All company-selection entry points must invalidate a previous saved identity.
+  function switchDocumentCompany(nextCompanyId) {
+    const previousCompanyId = state.activeCompanyId;
+    if (!nextCompanyId || nextCompanyId === previousCompanyId) return;
+
+    const wasSavedDocument = Boolean(state.currentDocumentId);
+    if (wasSavedDocument) {
+      state.currentDocumentId = null;
+      showToast('La hoja queda como copia nueva al cambiar de empresa.');
+    }
+
+    const bankField = els.documentForm.elements.namedItem('bankAccount');
+    const previousCompany = state.companies.find(company => company.id === previousCompanyId);
+    const nextCompany = state.companies.find(company => company.id === nextCompanyId);
+    const currentBank = String(bankField?.value || '').trim();
+    const previousDefaultBank = String(previousCompany?.iban || '').trim();
+
+    const workProfileChanged = workProfileForCompany(previousCompanyId) !== workProfileForCompany(nextCompanyId);
+    state.activeCompanyId = nextCompanyId;
+    setStorageItem(STORAGE.activeCompany, nextCompanyId);
+    if (workProfileChanged) clearWorkTypeChecks();
+    renderCompanyHeader();
+    if (bankField && (!currentBank || currentBank === previousDefaultBank)) bankField.value = nextCompany?.iban || '';
+    const numberField = els.documentForm.elements.namedItem('documentNumber');
+    if (numberField) {
+      const previousNumber = String(numberField.value || '').trim();
+      // A company switch must never carry a saved document's number to its copy.
+      // Refresh automatic suggestions for the destination company, including blank sheets.
+      if (wasSavedDocument || !previousNumber || /^(?:\d{6}-\d{2,}|\d{4}-\d{4,})$/.test(previousNumber)) {
+        numberField.value = nextDocumentNumber(nextCompanyId);
+      }
+    }
+    markDirty();
   }
 
   function ensureBuiltInCompanies() {
@@ -1344,7 +1352,7 @@
     }
 
     state.editingCompanyId = id;
-    state.activeCompanyId = id;
+    switchDocumentCompany(id);
     persistCompanies();
     renderCompanySelect();
     renderCompanyHeader();
@@ -1369,8 +1377,11 @@
     }
     if (!confirm(`¿Eliminar la empresa “${company.name}”?`)) return;
 
+    if (state.activeCompanyId === id) {
+      const nextCompany = state.companies.find(item => item.id !== id);
+      switchDocumentCompany(nextCompany.id);
+    }
     state.companies = state.companies.filter(item => item.id !== id);
-    if (state.activeCompanyId === id) state.activeCompanyId = state.companies[0].id;
     persistCompanies();
     renderCompanySelect();
     renderCompanyHeader();
@@ -1388,7 +1399,7 @@
       name: `${company.name} · copia`
     };
     state.companies.push(copy);
-    state.activeCompanyId = copy.id;
+    switchDocumentCompany(copy.id);
     persistCompanies();
     renderCompanySelect();
     renderCompanyHeader();
@@ -1492,21 +1503,31 @@
     const now = new Date().toISOString();
     const docNumber = String(data.fields?.documentNumber || '').trim();
 
-    // A document number identifies one saved document for one company.
-    // This also heals the old "same document saved once without number" case.
-    let targetIndex = state.currentDocumentId
+    // Only the recovered/saved document ID can authorize an update.
+    // A matching company + number is a collision, not proof of identity.
+    const targetIndex = state.currentDocumentId
       ? state.documents.findIndex(document => document.id === state.currentDocumentId)
       : -1;
-
-    if (targetIndex < 0 && docNumber) {
-      targetIndex = state.documents.findIndex(document =>
-        document.companyId === data.companyId &&
-        String(document.fields?.documentNumber || '').trim() === docNumber
-      );
+    const existing = targetIndex >= 0 ? state.documents[targetIndex] : null;
+    if (state.currentDocumentId && (!existing || existing.companyId !== data.companyId)) {
+      showToast('No se pudo guardar: recupera el documento original o crea uno nuevo.', 'error');
+      return;
     }
 
-    if (targetIndex >= 0) {
-      const existing = state.documents[targetIndex];
+    const existingNumber = String(existing?.fields?.documentNumber || '').trim();
+    const collision = docNumber && state.documents.some(document =>
+      document.id !== state.currentDocumentId &&
+      document.companyId === data.companyId &&
+      String(document.fields?.documentNumber || '').trim() === docNumber
+    );
+    // Keep historical duplicate numbers untouched when editing an existing record.
+    // Never create a duplicate, change a number to a duplicate, overwrite or delete another record.
+    if (collision && (!existing || existingNumber !== docNumber)) {
+      showToast('Ese número ya existe en esta empresa. Cambia el número o recupera el documento guardado.', 'error');
+      return;
+    }
+
+    if (existing) {
       state.currentDocumentId = existing.id;
       state.documents[targetIndex] = {
         ...existing, ...data, id: existing.id,
@@ -1516,17 +1537,6 @@
       state.currentDocumentId = makeId('document');
       state.documents.unshift({
         ...data, id: state.currentDocumentId, createdAt: now, updatedAt: now
-      });
-    }
-
-    // Remove accidental duplicates with the same company + document number.
-    if (docNumber) {
-      state.documents = state.documents.filter((document, index) => {
-        if (document.id === state.currentDocumentId) return true;
-        return !(
-          document.companyId === data.companyId &&
-          String(document.fields?.documentNumber || '').trim() === docNumber
-        );
       });
     }
 
