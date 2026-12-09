@@ -45,6 +45,16 @@
     if (!persist(clone(meta))) throw Error('PARTE_LOCAL_STORAGE_REQUIRED');
     return meta;
   }
+  // Explicitly enroll only one legacy saved record. Login and normal sync never
+  // remove historical exclusions. The caller must have verified the active owner.
+  function enrollEditedDocument(input, ownerId, record, persist) {
+    const meta = normalizeMetadata(input);
+    if (!ownerId || meta.ownerId !== ownerId || !valid('document', record)) return false;
+    const id = record.id, key = keyOf('document', id);
+    if (!meta.excludedDocumentIds?.includes(id) || meta.baselines[key] || meta.deletions[key]) return false;
+    meta.excludedDocumentIds = meta.excludedDocumentIds.filter(excluded => excluded !== id);
+    return persist(clone(meta));
+  }
   function rememberDeletion(input, kind, record, persist) {
     const meta = normalizeMetadata(input);
     if (!meta.ownerId) return true; // local mode remains unchanged
@@ -234,5 +244,5 @@
     } catch (_) { return 'local'; }
   }
 
-  return { emptyMetadata, normalizeMetadata, bind, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment, documentSyncStatus };
+  return { emptyMetadata, normalizeMetadata, bind, enrollEditedDocument, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment, documentSyncStatus };
 });

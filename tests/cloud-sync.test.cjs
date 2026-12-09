@@ -208,3 +208,27 @@ test('snapshot without matching issuer ID stays blocked',async()=>{
  const server=createServer(),a=device('owner',[company('Cloud company')],[{...doc('one','new-01'),issuerSnapshot:{id:'OTHER',name:'Cloud company'}}]);a.bind();await a.sync(server.adapter('owner'));
  const b=device('owner',[company('Local company')]);b.bind();const result=await b.sync(server.adapter('owner'));assert.equal(result.pulled,0);assert.equal(b.state.document.length,0);assert.deepEqual(result.conflicts.map(x=>x.reason),['INITIAL_CONFLICT','COMPANY_CONFLICT']);
 });
+
+test('enrolling one explicitly edited legacy document leaves all other historical documents local',async()=>{
+ const server=createServer(),a=device('owner',undefined,[doc('old1','old-01'),doc('old2','old-02')]);
+ Core.bind(a.meta(),'owner',a.persist,['old1','old2']);await a.sync(server.adapter('owner'));
+ a.state.document[0].fields.clientName='Edited client';
+ assert.equal(Core.enrollEditedDocument(a.meta(),'wrong-owner',a.state.document[0],a.persist),false);
+ assert.equal(Core.enrollEditedDocument(a.meta(),'owner',a.state.document[0],()=>false),false);
+ assert.deepEqual(a.meta().excludedDocumentIds,['old1','old2']);
+ assert.equal(Core.enrollEditedDocument(a.meta(),'owner',a.state.document[0],a.persist),true);
+ assert.deepEqual(a.meta().excludedDocumentIds,['old2']);
+ assert.equal(await Core.documentSyncStatus(a.meta(),a.state.document[0]),'pending');
+ assert.equal(await Core.documentSyncStatus(a.meta(),a.state.document[1]),'local');
+ await a.sync(server.adapter('owner'));const b=device('owner');b.bind();await b.sync(server.adapter('owner'));
+ assert.deepEqual(b.state.document,[a.state.document[0]]);
+ assert.equal(await Core.documentSyncStatus(a.meta(),a.state.document[0]),'synced');
+});
+test('explicit enrollment never overwrites a shared document with the same number',async()=>{
+ const server=createServer(),cloud=device('owner',undefined,[doc('cloud','same-number')]);cloud.bind();await cloud.sync(server.adapter('owner'));
+ const a=device('owner',undefined,[doc('old','same-number')]);Core.bind(a.meta(),'owner',a.persist,['old']);
+ assert.equal(Core.enrollEditedDocument(a.meta(),'owner',a.state.document[0],a.persist),true);
+ const result=await a.sync(server.adapter('owner'));assert.ok(result.conflicts.some(x=>x.reason==='NUMBER_CONFLICT'));
+ assert.deepEqual([...server.rows.values()].filter(x=>x.kind==='document').map(x=>x.payload.id),['cloud']);
+ assert.equal(a.state.document[0].id,'old');
+});

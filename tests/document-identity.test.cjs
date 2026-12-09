@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-const functions = ["documentDayCode","companyNumberKey","nextDocumentNumber","commitDocumentNumber","switchDocumentCompany","saveCurrentDocument","duplicateEditingCompany","deleteEditingCompany","saveCompanyFromEditor"].map(name => {
+const functions = ["documentDayCode","companyNumberKey","nextDocumentNumber","commitDocumentNumber","switchDocumentCompany","documentChangeFingerprint","shouldEnrollEditedDocument","saveCurrentDocument","duplicateEditingCompany","deleteEditingCompany","saveCompanyFromEditor"].map(name => {
  const start = app.indexOf('  function '+name+'(');
  assert.ok(start >= 0, name);
  return app.slice(start, app.indexOf('\n  }', start)+4);
@@ -52,4 +52,21 @@ test('RFG PDF label text stays within each checkbox cell without increasing comp
   assert.ok(label.x+label.width<=cellEnd-1.19,label.text);
   assert.ok(label.y<30+22.9,label.text);
  }
+});
+
+test('legacy eligibility needs meaningful form changes, not recovery, formatting or empty rows',()=>{
+ const pick=name=>{const start=app.indexOf('  function '+name+'(');return app.slice(start,app.indexOf('\n  }',start)+4)};
+ const f=Function(pick('parseLocalizedNumber')+'\nconst parseNumber=v=>parseLocalizedNumber(v),parseQuantity=v=>parseLocalizedNumber(v,true);\n'+pick('documentChangeFingerprint')+'\n'+pick('shouldEnrollEditedDocument')+'\nreturn {documentChangeFingerprint,shouldEnrollEditedDocument};')();
+ const old={id:'old',companyId:'A',fields:{documentNumber:'old-01',clientName:'Original',vatPercent:'21',grandTotalAmount:'10,00'},items:[{qty:'1,250',concept:'Cable',price:'8,00',amount:'10,00'}],signatures:{clientSignature:'old-signature'}};
+ const baseline=f.documentChangeFingerprint(old);
+ const same=structuredClone(old);same.updatedAt='today';same.items[0].price='8';same.items[0].qty='1,25';same.items.push({qty:'',concept:'',price:'',amount:''});same.fields.workCarpentry=false;
+ assert.equal(f.shouldEnrollEditedDocument(old,same,true,baseline,false),false);
+ const edited=structuredClone(same);edited.fields.clientName='Updated';
+ assert.equal(f.shouldEnrollEditedDocument(old,edited,false,baseline,false),false);
+ assert.equal(f.shouldEnrollEditedDocument(old,edited,true,baseline,false),true);
+ const signatures=structuredClone(same);signatures.signatures.clientSignature='new signature';
+ assert.equal(f.shouldEnrollEditedDocument(old,signatures,true,baseline,false),false);
+ assert.equal(f.shouldEnrollEditedDocument(old,signatures,true,baseline,true),true);
+ assert.match(app,/if \(savedLocally\) \{\s+if \(enrollEdited\) cloudSync\.enrollEditedDocument\(state\.currentDocumentId\)/);
+ assert.match(app,/state\.savedEditBaseline = documentId \? documentChangeFingerprint\(serializeDocument\(\)\) : null/);
 });

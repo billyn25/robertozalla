@@ -17,7 +17,7 @@
   let pdfFile = null;
   let pdfUrl = '';
   let recoverPdfDraft = false;
-  let cloudSync = { notifyChange() {}, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
+  let cloudSync = { notifyChange() {}, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
   function notifyCloudChange() { cloudSync.notifyChange(); }
   function canDeleteInCloud(kind, record) {
     if (cloudSync.beforeDelete(kind, record)) return true;
@@ -219,6 +219,8 @@
     logoDraft: '',
     draftTimer: null,
     dirty: false,
+    savedEditBaseline: null,
+    signatureEdited: false,
     signatures: {},
     outputTextareaHeights: null,
     exportingPdf: false
@@ -444,11 +446,11 @@
   function init() {
     state.signatures.clientSignature = new SignaturePad(
       document.getElementById('clientSignature'),
-      () => markDirty()
+      () => { state.signatureEdited = true; markDirty(); }
     );
     state.signatures.technicianSignature = new SignaturePad(
       document.getElementById('technicianSignature'),
-      () => markDirty()
+      () => { state.signatureEdited = true; markDirty(); }
     );
     Object.values(state.signatures).forEach(pad => pad.setEnabled(false));
 
@@ -462,6 +464,13 @@
       recoverPdfDraft = true;
       hydrateDocument(pdfRecovery.data, pdfRecovery.currentDocumentId || null);
       state.dirty = Boolean(pdfRecovery.dirty);
+      if (state.dirty && state.currentDocumentId) {
+        const original = state.documents.find(item => item.id === state.currentDocumentId);
+        if (original) {
+          state.savedEditBaseline = documentChangeFingerprint(original);
+          state.signatureEdited = JSON.stringify(original.signatures || {}) !== JSON.stringify(pdfRecovery.data?.signatures || {});
+        }
+      }
       updateDraftStatus();
     } else {
       // Entrada normal: hoja nueva y limpia.
@@ -1104,6 +1113,40 @@
     };
   }
 
+  // Compare the normalized form as opened against the explicit save. Formatting
+  // a decimal, adding empty rows, or clicking Save without an edit does not enroll.
+  function documentChangeFingerprint(data) {
+    const money = new Set(['materialsAmount','laborAmount','travelAmount','extraAmount','subtotalAmount','grandTotalAmount','vatPercent']);
+    const scalar = value => typeof value === 'boolean' ? value : String(value ?? '').trim();
+    const numeric = (value, parse) => {
+      const raw = scalar(value);
+      if (!raw) return 0;
+      const parsed = parse(raw);
+      return Number.isFinite(parsed) ? parsed : raw;
+    };
+    const fields = {};
+    for (const key of Object.keys(data?.fields || {}).sort()) {
+      if (key === 'subtotalAmount' && data.subtotalMode !== 'manual') continue;
+      if (key === 'grandTotalAmount' && data.grandTotalMode !== 'manual') continue;
+      const value = money.has(key) ? numeric(data.fields[key], key === 'vatPercent' ? parseQuantity : parseNumber) : scalar(data.fields[key]);
+      if (value !== '' && value !== false && value !== 0) fields[key] = value;
+    }
+    const items = (data?.items || []).map(row => ({
+      qty: numeric(row.qty, parseQuantity), concept: scalar(row.concept),
+      price: numeric(row.price, parseNumber), amount: row.amountManual ? numeric(row.amount, parseNumber) : 0,
+      manual: !!row.amountManual
+    })).filter(row => row.qty || row.concept || row.price || row.amount);
+    return JSON.stringify({companyId:data?.companyId,fields,items,subtotalMode:data?.subtotalMode || 'combined',grandTotalMode:data?.grandTotalMode || 'auto'});
+  }
+
+  function shouldEnrollEditedDocument(existing, data, dirty, baseline, signatureEdited) {
+    if (!existing || !dirty) return false;
+    const changed = (baseline ?? documentChangeFingerprint(existing)) !== documentChangeFingerprint(data);
+    const signatureChanged = signatureEdited && ['clientSignature','technicianSignature'].some(key =>
+      String(existing.signatures?.[key] || '') !== String(data.signatures?.[key] || ''));
+    return changed || signatureChanged;
+  }
+
   function hydrateDocument(documentData, documentId = null) {
     const fallback = makeBlankDocument(documentData?.companyId || state.activeCompanyId);
     const data = {
@@ -1148,6 +1191,8 @@
     });
     calculateTotals();
     state.dirty = false;
+    state.signatureEdited = false;
+    state.savedEditBaseline = documentId ? documentChangeFingerprint(serializeDocument()) : null;
     updateDraftStatus();
     window.scrollTo({ top: 0, behavior: 'smooth' });
       initServiceDescriptionAutosize();
@@ -1576,6 +1621,8 @@
       return;
     }
 
+    if (existing?.signatures && !state.signatureEdited) data.signatures = structuredClone(existing.signatures);
+    const enrollEdited = shouldEnrollEditedDocument(existing, data, state.dirty, state.savedEditBaseline, state.signatureEdited);
     if (existing) {
       state.currentDocumentId = existing.id;
       state.documents[targetIndex] = {
@@ -1593,7 +1640,12 @@
     commitDocumentNumber(data.companyId, docNumber);
     state.documents.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     const savedLocally = saveJSON(STORAGE.documents, state.documents);
-    if (savedLocally) notifyCloudChange();
+    if (savedLocally) {
+      if (enrollEdited) cloudSync.enrollEditedDocument(state.currentDocumentId);
+      notifyCloudChange();
+      state.savedEditBaseline = documentChangeFingerprint(data);
+      state.signatureEdited = false;
+    }
     state.dirty = false;
     saveDraftNow();
     updateDraftStatus('Documento guardado');

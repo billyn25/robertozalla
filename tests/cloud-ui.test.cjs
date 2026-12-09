@@ -5,7 +5,7 @@ const path=require('node:path');
 const Core=require('../cloud-sync-core.js');
 const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8');
 
-function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash=''}={}) {
+function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash='',localDocuments=[{id:'old-local'}]}={}) {
   let profile=localCompany&&structuredClone(localCompany), cloud=remoteCompany&&{owner_id:'userAllowed',kind:'company',entity_id:remoteCompany.id,company_id:remoteCompany.id,payload:structuredClone(remoteCompany),revision:1,deleted_at:null};
   const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
   function element(tag='div') {
@@ -47,7 +47,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
     PARTE_CLOUD_CONFIG:{enabled:true,registrationEnabled,url:'https://synthetic.supabase.co',publishableKey:'sb_publishable_dummy'},
     ParteCloudCore:Core,crypto:globalThis.crypto,supabase:{createClient:()=>client},addEventListener(){},scrollTo(options){calls.scrolls.push(options)}
   };
-  const local={snapshot:()=>({companies:profile?[profile]:[],documents:[],counters:{}}),list:kind=>kind==='document'?[{id:'old-local'}]:profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
+  const local={snapshot:()=>({companies:profile?[profile]:[],documents:structuredClone(localDocuments),counters:{}}),list:kind=>kind==='document'?structuredClone(localDocuments):profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='document'?structuredClone(localDocuments.find(d=>d.id===id)||null):kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
   const FakeURL={createObjectURL:()=> 'blob:synthetic',revokeObjectURL:()=>{}};
   new Function('window','document','localStorage','navigator','location','URL','confirm','setTimeout','clearTimeout','setInterval',source)
     (window,document,storage,{onLine:true},{origin:'https://synthetic.example.invalid',pathname:'/',search:locationSearch,hash:locationHash},
@@ -164,4 +164,21 @@ test('account hides manual backup download but retains internal conflict backup'
  assert.equal(conflict.profile().phone,'222');assert.equal(conflict.calls.write,0);
  const backup=[...conflict.writes].find(([key])=>key.includes('.review-backup.company.'));
  assert.ok(backup);const saved=JSON.parse(backup[1]);assert.equal(saved.device.phone,'111');assert.equal(saved.cloud.phone,'222');
+});
+
+test('legacy enrollment needs an approved signed-in account and affects one saved document only',async()=>{
+ const docs=[{id:'oldA',companyId:'A',fields:{documentNumber:'old-01',clientName:'One'}},{id:'oldB',companyId:'A',fields:{documentNumber:'old-02',clientName:'Two'}}];
+ const h=harness({localDocuments:docs});await ready();
+ assert.equal(h.instance.enrollEditedDocument('oldA'),false);
+ h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
+ const getMeta=()=>JSON.parse(h.storage.getItem('parte-digital.cloud-sync.v1'));
+ assert.deepEqual(getMeta().excludedDocumentIds,['oldA','oldB']);
+ assert.equal(h.instance.enrollEditedDocument('oldA'),true);
+ assert.deepEqual(getMeta().excludedDocumentIds,['oldB']);
+ await h.action('logout');
+ assert.equal(h.instance.enrollEditedDocument('oldB'),false);
+ assert.deepEqual(getMeta().excludedDocumentIds,['oldB']);
+ const denied=harness({allowed:false,localDocuments:docs});await ready();
+ denied.login.elements.email.value='dummy@example.invalid';denied.login.elements.password.value='eight888';await denied.submit();
+ assert.equal(denied.instance.enrollEditedDocument('oldA'),false);
 });
