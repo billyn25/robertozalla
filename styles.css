@@ -2920,3 +2920,34 @@ body:has(#parteCloudPanel[open]) #mobilePdfFab {
   #documentsModal .documents-folder-nav button {min-height:36px;padding:0 9px;}
   #documentsModal .documents-folder-nav strong {flex:1 1 125px;font-size:12px;margin-top:7px;}
 }
+
+
+/* Compact paired mobile actions: existing save and PDF entry points. */
+.mobile-document-actions {display:none;}
+@media screen and (max-width:760px) {
+  .mobile-document-actions {
+    position:fixed;z-index:2147483000;
+    right:max(12px,env(safe-area-inset-right,0px));
+    bottom:calc(12px + env(safe-area-inset-bottom,0px));
+    display:flex;align-items:center;gap:6px;
+    max-width:calc(100vw - 24px);
+  }
+  .mobile-document-actions #mobileSaveFab,
+  .mobile-document-actions #mobilePdfFab {
+    position:static!important;z-index:auto!important;
+    width:auto;min-width:64px;height:44px;padding:0 11px;gap:5px;
+    border-radius:12px;font-size:13px;white-space:nowrap;
+    box-shadow:0 4px 12px rgba(20,55,38,.2);
+  }
+  .mobile-document-actions #mobileSaveFab {
+    color:#265f40;background:#fff;border:1px solid #b8d0c0;
+  }
+  .mobile-document-actions svg {width:18px;height:18px;flex:0 0 18px;}
+  .mobile-document-actions button:focus-visible {outline:3px solid #86bf99;outline-offset:2px;}
+  #saveDocumentBtn {display:none!important;}
+  .appbar {grid-template-columns:minmax(0,1fr) repeat(3,36px)!important;}
+  .workspace {padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))!important;}
+}
+body.modal-open .mobile-document-actions,
+body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!important;}
+@media print {.mobile-document-actions {display:none!important;}}

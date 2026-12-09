@@ -153,7 +153,7 @@ test('ordinary signed-out startup shows login only after session check; recovery
 });
 test('cloud stylesheet loads before body and closed dialog has immediate hide rule',()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=8">/);
+ assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=9">/);
  assert.match(html.slice(0,html.indexOf('<body>')),/#parteCloudPanel:not\(\[open\]\)\{display:none!important\}/);
  assert.doesNotMatch(source,/stylesheet=document\.createElement\('link'\)/);
 });

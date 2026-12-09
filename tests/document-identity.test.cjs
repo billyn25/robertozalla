@@ -123,3 +123,18 @@ test('a private signature still loading cannot redraw after the sheet is cleared
  pad.load('private-image');pad.clear(false);pending.onload();return {draws,empty:pad.empty};`)();
  assert.deepEqual(result,{draws:0,empty:true});
 });
+
+test('mobile save and PDF share compact floating group without changing save or PDF handlers',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html,/<div class="mobile-document-actions screen-only"[^>]*>[\s\S]*?id="mobileSaveFab"[^>]*aria-label="Guardar documento"[\s\S]*?id="mobilePdfFab"[^>]*aria-label="Generar PDF"[\s\S]*?<\/div>/);
+ assert.match(app,/mobileSaveFab\.addEventListener\('click', saveCurrentDocument\)/);
+ assert.match(app,/els\.saveDocumentBtn\.addEventListener\('click', saveCurrentDocument\)/);
+ assert.match(app,/mobilePdfFab\.addEventListener\('click', async \(event\) =>/);
+ const css=fs.readFileSync(path.join(__dirname,'..','styles.css'),'utf8');
+ assert.match(css,/body\.modal-open \.mobile-document-actions,\s*body:has\(#parteCloudPanel\[open\]\) \.mobile-document-actions \{display:none!important;\}/);
+ assert.match(css,/\.mobile-document-actions #mobileSaveFab,[\s\S]*?height:44px/);
+ assert.match(css,/@media screen and \(max-width:760px\)[\s\S]*?#saveDocumentBtn \{display:none!important;\}/);
+ const cloudCss=fs.readFileSync(path.join(__dirname,'..','cloud-sync.css'),'utf8');
+ assert.match(cloudCss,/\.appbar\.has-cloud-sync \{ grid-template-columns: minmax\(0, 1fr\) repeat\(4, 36px\)/);
+ assert.match(cloudCss,/grid-column: 5 !important/);
+});

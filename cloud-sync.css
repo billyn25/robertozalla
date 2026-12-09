@@ -2,9 +2,9 @@
 #cloudSyncBtn svg { width: 18px; height: 18px; flex: 0 0 auto; }
 @media screen and (max-width: 760px) {
   /* Existing mobile header has company + four 36px controls; PDF stays in its floating button. */
-  .appbar.has-cloud-sync { grid-template-columns: minmax(0, 1fr) repeat(5, 36px) !important; }
+  .appbar.has-cloud-sync { grid-template-columns: minmax(0, 1fr) repeat(4, 36px) !important; }
   .appbar.has-cloud-sync .appbar__actions #cloudSyncBtn {
-    display: inline-flex !important; grid-column: 6 !important; grid-row: 1 !important;
+    display: inline-flex !important; grid-column: 5 !important; grid-row: 1 !important;
     width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; gap: 0;
   }
   .appbar.has-cloud-sync #cloudSyncBtn span { display: none; }

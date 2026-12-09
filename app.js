@@ -794,6 +794,9 @@
     });
     pdfLink.addEventListener('click', () => closeModal(pdfModal));
 
+    const mobileSaveFab = document.getElementById('mobileSaveFab');
+    if (mobileSaveFab) mobileSaveFab.addEventListener('click', saveCurrentDocument);
+
     const mobilePdfFab = document.getElementById('mobilePdfFab');
     if (mobilePdfFab) {
       mobilePdfFab.addEventListener('click', async (event) => {
