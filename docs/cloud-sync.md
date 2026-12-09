@@ -1,14 +1,13 @@
 # Parte Digital: copia privada en la nube
 
-## Dispositivos vinculados (sin registro)
-- El espacio compartido está limitado a una identidad técnica privada de Supabase Auth, creada por el servidor. No se solicita ni se envía correo, usuario ni contraseña. Las políticas RLS y la RPC de escritura exigen exactamente su UUID.
-- Cada acceso requiere un enlace privado de un solo uso. El servidor guarda únicamente el hash SHA-256 del código aleatorio de 256 bits. El enlace inicial se emite por administración privada; otros enlaces se crean desde un dispositivo autorizado y caducan en diez minutos. No incluir códigos, claves de recuperación, contraseñas o tokens en el repositorio.
-- Abrir el enlace en el dispositivo deseado y pulsar Vincular dispositivo. Luego Guardar copia y activar sincronización: comprobar la descarga local antes de confirmar la incorporación de documentos y empresas. El navegador conserva su propia sesión de Supabase. Vincular otro dispositivo desde el menú Nube y abrir el nuevo enlace allí.
-- El fragmento del enlace se extrae y elimina de la dirección al abrirlo, y requiere pulsación explícita para canjearlo. La Edge Function `parte-device-pair` acepta únicamente el origen de producción y utiliza autenticación propia por código de un uso; el servicio emite sesiones Supabase normales. La clave de servicio permanece exclusivamente en el entorno de la función. Las funciones de canje están reservadas a service_role; las tablas de invitaciones no son accesibles desde el navegador.
-- La identidad técnica queda vinculada una sola vez en el esquema privado y la inicialización queda deshabilitada después. El antiguo acceso por correo ya no concede acceso a espacios alternativos; no se cambia ni elimina ningún registro histórico. Si se pierden todos los dispositivos, un administrador autorizado puede emitir una nueva invitación para el mismo propietario sin crear otro espacio.
-- Se conserva el SDK oficial 2.120.0 con integridad SRI y clave publicable en el navegador. La nube comprueba cambios cuando se guarda, vuelve la conexión o el foco, y consulta un marcador ligero cada minuto mientras la página esté visible. Las hojas todavía sin guardar siguen locales; las empresas y los documentos guardados se sincronizan.
-- En un navegador nuevo sin documentos, los perfiles de empresa que coinciden exactamente con los valores de fábrica se consideran marcadores y pueden recibir los perfiles personalizados compartidos. Los perfiles locales personalizados o con historial mantienen la protección contra conflictos.
-
+## Acceso con correo y contraseña
+- Acceso privado mediante Supabase Auth y correo confirmado incluido en la lista autorizada del servidor. El primer acceso solicita una contraseña de al menos ocho caracteres; la confirmación se recibe por correo. Recuperación mediante el correo registrado y sesión persistente en cada navegador.
+- El inicio de sesión activa automáticamente la copia compartida, sin importar los documentos antiguos del dispositivo. Sus identificadores quedan excluidos de la primera sincronización; los documentos nuevos y empresas se sincronizan con la misma cuenta en ambos dispositivos.
+- Las versiones distintas, duplicados y cambios simultáneos se protegen contra sobrescritura. La copia local sigue funcionando incluso sin conexión.
+- Los enlaces privados de vinculación anteriores ya no conceden acceso. El SDK oficial y las políticas RLS siguen vigentes; la clave de servicio nunca se expone.
+- Configurar Site URL y redirecciones de correo de autenticación en Supabase. El correo real autorizado no se incorpora a este repositorio.
+- Al guardar se conserva primero la copia local; la nube se comprueba también al recuperar foco, volver la conexión y consultar el marcador remoto cada minuto.
+ 
 ## Integridad, conflictos y límites
 - Cada empresa y documento conserva su ID original. La nube guarda el contenido completo (incluidos números, fechas, líneas y firmas), separado por propietario autenticado. No infiere ni cambia fechas.
 - Una misma empresa y número puede pertenecer a un solo ID en la nube; los duplicados históricos se mantienen localmente y se señalan para revisar. Un registro distinto jamás se sustituye en silencio por coincidencia de número.

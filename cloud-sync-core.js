@@ -22,7 +22,7 @@
   const companyOf = (kind, record) => kind === 'company' ? record.id : record.companyId;
   function validateEnrollment(email,password,confirmation) {
     return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-      && typeof password === 'string' && password.length >= 12 && password === confirmation;
+      && typeof password === 'string' && password.length >= 8 && password === confirmation;
   }
   function valid(kind, record) {
     return !!record && typeof record === 'object' && typeof record.id === 'string'
@@ -37,9 +37,10 @@
         typeof value.deletions !== 'object') throw Error('PARTE_INVALID_METADATA');
     return clone(value);
   }
-  function bind(input, ownerId, persist) {
+  function bind(input, ownerId, persist, excludedDocumentIds = []) {
     const meta = normalizeMetadata(input);
     if (!ownerId || (meta.ownerId && meta.ownerId !== ownerId)) throw Error('PARTE_OWNER_MISMATCH');
+    if (!meta.ownerId) meta.excludedDocumentIds = [...new Set(excludedDocumentIds)];
     meta.ownerId = ownerId;
     if (!persist(clone(meta))) throw Error('PARTE_LOCAL_STORAGE_REQUIRED');
     return meta;
@@ -49,6 +50,7 @@
     if (!meta.ownerId) return true; // local mode remains unchanged
     const key = keyOf(kind, record.id);
     const base = meta.baselines[key];
+    if (kind === 'document' && meta.excludedDocumentIds?.includes(record.id) && !base) return true;
     // No optimistic deletion based on number or payload similarity; retain exact baseline.
     meta.deletions[key] = { expectedRevision: base?.revision ?? 0, companyId: companyOf(kind, record) };
     return persist(clone(meta));
@@ -116,6 +118,7 @@
       const record = local.get(kind, id);
       const row = rows.get(key);
       const base = meta.baselines[key], pendingDelete = meta.deletions[key];
+      if (kind === 'document' && meta.excludedDocumentIds?.includes(id) && !base && !row) return;
       const companyId = record ? companyOf(kind, record) : row?.company_id || pendingDelete?.companyId;
       if (deletionsOnly !== (kind === 'company' && !record && !!pendingDelete)) return;
       if (kind === 'document' && blockedCompanies.has(companyId)) return report(kind, id, companyId, 'COMPANY_CONFLICT');

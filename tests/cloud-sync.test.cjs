@@ -179,3 +179,16 @@ test('fresh factory placeholder adopts an existing shared company and receives i
   assert.deepEqual(fresh.state.company,source.state.company);
   assert.deepEqual(fresh.state.document,source.state.document);
 });
+
+test('new-only activation preserves old local records and synchronizes new records across devices',async()=>{
+ const server=createServer(),a=device('owner',undefined,[doc('old','old-01')]);
+ Core.bind(a.meta(),'owner',a.persist,['old']);
+ await a.sync(server.adapter('owner'));
+ assert.equal([...server.rows.values()].filter(x=>x.kind==='document').length,0);
+ assert.equal(a.state.document[0].id,'old');
+ a.state.document.push(doc('fresh','new-01'));
+ await a.sync(server.adapter('owner'));
+ const b=device('owner');b.bind();await b.sync(server.adapter('owner'));
+ assert.deepEqual(b.state.document.map(x=>x.id),['fresh']);
+ assert.equal(a.state.document.length,2);
+});

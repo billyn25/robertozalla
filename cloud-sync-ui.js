@@ -1,4 +1,4 @@
-/* Opt-in cloud UI. Private device linking; no cloud document access until an authorized session and local consent. */
+/* Opt-in cloud UI. Private email/password login; new records sync after authorization. */
 (function () {
   'use strict';
   const metaKey = 'parte-digital.cloud-sync.v1';
@@ -52,10 +52,9 @@
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
     panel.innerHTML='<section class="parte-cloud-heading"><div><h2 id="parteCloudTitle">Copia privada en la nube</h2><p id="parteCloudState" role="status" aria-live="polite">Acceso privado</p></div><button type="button" data-action="close" aria-label="Cerrar">×</button></section>'
       +'<p>Los documentos siguen guardados en este dispositivo. La sincronización es opcional y no reemplaza una versión distinta sin aviso.</p>'
-      +'<form id="parteCloudLogin"><p>Comparte tus presupuestos y empresas entre móvil y ordenador. No necesitas correo, usuario ni contraseña.</p><label>Enlace o código privado<input type="text" name="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required maxlength="512" placeholder="Pega aquí tu enlace privado"></label><button type="submit" id="parteCloudLoginSubmit">Vincular dispositivo</button><p id="parteCloudLoginHelp">Si ya tienes otro dispositivo vinculado, pulsa Nube → Vincular otro dispositivo y abre el enlace en este equipo. Si es tu primer acceso, utiliza el enlace privado de activación.</p></form>'
-      +'<section id="parteCloudWorkspace" hidden><p id="parteCloudAccount"></p><div class="parte-cloud-actions"><button type="button" data-action="pair">Vincular otro dispositivo</button><button type="button" data-action="backup">Descargar copia local</button><button type="button" data-action="logout">Desvincular este dispositivo</button></div>'
-      +'<section id="parteCloudPairBox" hidden><p>Abre este enlace en el otro dispositivo. Solo admite un uso y caduca en 10 minutos. No lo compartas con nadie más.</p><input id="parteCloudPairLink" type="text" readonly aria-label="Enlace privado de vinculación"><button type="button" data-action="copyPair">Copiar enlace</button></section>'
-      +'<section id="parteCloudConsent" hidden><p>Para activar la sincronización en este navegador, descarga una copia local. Se comprobarán los documentos existentes antes de incorporarlos al espacio compartido. No se renumerarán ni eliminarán originales.</p><button type="button" data-action="activate">Guardar copia y activar sincronización</button></section>'
+      +'<form id="parteCloudLogin"><p>Usa el mismo correo y contraseña en móvil y ordenador. Los documentos nuevos se guardarán automáticamente.</p><label>Correo electrónico<input type="email" name="email" autocomplete="username" required></label><label>Contraseña<input type="password" name="password" autocomplete="current-password" required minlength="8"></label><button type="submit" id="parteCloudLoginSubmit">Iniciar sesión</button><button type="button" data-action="enroll" id="parteCloudEnroll">Primer acceso · crear contraseña</button><button type="button" data-action="reset">He olvidado mi contraseña</button></form>'
+      +'<section id="parteCloudWorkspace" hidden><p id="parteCloudAccount"></p><div class="parte-cloud-actions"><button type="button" data-action="backup">Descargar copia local</button><button type="button" data-action="logout">Cerrar sesión</button></div>'
+      +'<section id="parteCloudConsent" hidden><p>Los documentos antiguos quedan en este dispositivo. Se compartirán los documentos nuevos y las empresas.</p><button type="button" data-action="activate">Activar guardado automático</button></section>'
       +'<button type="button" id="parteCloudSync" data-action="sync" hidden>Sincronizar ahora</button><div id="parteCloudConflicts" aria-live="polite"></div></section>';
     document.body.append(panel);
     // Static content only; private values and record IDs are displayed with textContent.
@@ -63,8 +62,9 @@
     const stateEl=$('parteCloudState'), accountEl=$('parteCloudAccount'), login=$('parteCloudLogin');
     const workspace=$('parteCloudWorkspace'), consent=$('parteCloudConsent'), syncBtn=$('parteCloudSync');
     const conflictBox=$('parteCloudConflicts');
-    const pairBox=$('parteCloudPairBox'), pairLink=$('parteCloudPairLink');
-    let sdk, client, owner=null, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, pairExpiry, lastRemoteStamp=null, polling=false;
+    const loginSubmit=$('parteCloudLoginSubmit'), enrollBtn=$('parteCloudEnroll');
+    let enrolling=false,recovering=String(location.hash||'').includes('type=recovery');
+    let sdk, client, owner=null, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
     const report = text => {stateEl.textContent=text;button.title=text;};
     const same = (a,b) => Core.canonical(a)===Core.canonical(b);
     function readMeta() {
@@ -111,27 +111,28 @@
     }
     function renderAccount() {
       login.hidden=!!owner;workspace.hidden=!owner;
-      accountEl.textContent=owner?'Dispositivo vinculado a tu espacio privado':'';
+      accountEl.textContent=owner?'Sesión iniciada · espacio privado':'';
       let bound;
       try {bound=readMeta().data.ownerId;} catch (_){report('Copia de control local dañada; no se sincronizará.');consent.hidden=true;syncBtn.hidden=true;return;}
       const compatible=owner && (!bound||bound===owner.id);
       consent.hidden=!compatible||!!bound;
       syncBtn.hidden=!compatible||!bound;
       if (owner&&!compatible) report('Este navegador está vinculado a otro espacio privado. No se enviará ningún documento.');
-      else if (owner&&!bound) report('Dispositivo autorizado. Activa la sincronización cuando tengas el respaldo.');
-      else if (owner) report('Dispositivo vinculado · sincronización activa');
-      else report('Sin vincular · documentos locales conservados');
+      else if (owner&&!bound) report('Sesión autorizada. Activando guardado automático.');
+      else if (owner) report('Sesión iniciada · sincronización activa');
+      else report('Inicia sesión · documentos locales conservados');
     }
     async function ensureClient() {
       if(client)return client;
       sdk=await loadVendor();
       client=sdk.createClient(config.url, config.publishableKey, {
-        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'parte-digital.supabase.auth.v1'}
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'parte-digital.supabase.auth.v1'}
       });
       client.auth.onAuthStateChange((event,session)=>{
-        // Do not await network inside auth callback; only invalidate cached identity.
+        // Do not await network inside auth callback.
+        if(event==='PASSWORD_RECOVERY'){recovering=true;enrolling=false;loginSubmit.textContent='Guardar nueva contraseña';login.elements.email.required=false;login.elements.email.hidden=true;enrollBtn.hidden=true;login.elements.password.autocomplete='new-password';if(!panel.open)panel.showModal();}
         if(event==='SIGNED_OUT'||!session?.user||owner&&owner.id!==session.user.id) {
-          owner=null;backupFingerprint=null;clearPair();renderAccount();
+          owner=null;backupFingerprint=null;renderAccount();
         }
       });
       return client;
@@ -202,20 +203,11 @@
       backupFingerprint=fingerprint(snapshot);
     }
     async function activate() {
-      if(busy||!owner)return;
-      if(!currentBackup()) {
-        try{downloadBackup();}catch(_){report('No se pudo descargar el respaldo. No se activó la nube.');return;}
-      }
-      if(!confirm('Comprueba que se ha descargado la copia local. ¿Compartir los documentos y empresas guardados de este dispositivo con tu espacio privado?'))return;
-      setBusy(true);
-      try {
-        const expected=owner.id;await verifyOwner(expected);
-        if(!currentBackup())throw Error('PARTE_BACKUP_REQUIRED');
-        const current=readMeta();Core.bind(current.data,expected,persistence(current.raw));
-        renderAccount();
-      } catch(_){report('No se ha activado la nube. Los datos locales siguen intactos.');return;}
-      finally{setBusy(false);}
-      await run();
+      if(!owner)return;
+      const current=readMeta();
+      if(!current.data.ownerId) Core.bind(current.data,owner.id,persistence(current.raw),local.list('document').map(d=>d.id));
+      else if(current.data.ownerId!==owner.id)throw Error('PARTE_OWNER_MISMATCH');
+      renderAccount();
     }
     async function run() {
       if(busy){rerun=true;return;}
@@ -234,7 +226,7 @@
           'Sincronización al día · '+result.pushed+' enviados, '+result.pulled+' recuperados');
       }catch(error){
         lastRemoteStamp=null;
-        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Vincula de nuevo este dispositivo. Los documentos locales siguen intactos.');}
+        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
         else report('Sincronización pendiente · los documentos locales se conservan');
       }finally{
         setBusy(false); if(rerun){rerun=false;notifyChange();}
@@ -262,84 +254,62 @@
       if(!panel.open)panel.showModal();
       if(busy)return;
       setBusy(true);
-      try {await ensureClient();await verifyOwner();}
+      try {await ensureClient();await client.auth.getSession();if(!recovering){await verifyOwner();await activate();}}
       catch(_){owner=null;}
       finally{setBusy(false);renderAccount();}
+      if(owner&&!recovering)await run();
     }
-    const codePattern=/^[A-Za-z0-9_-]{43}$/;
-    function parseCode(input) {
-      const clean=String(input||'').trim();
-      if(codePattern.test(clean))return clean;
-      try {
-        const link=new URL(clean);
-        if(link.origin!==location.origin||link.pathname!==location.pathname)return null;
-        const match=link.hash.match(/^#vincular=([A-Za-z0-9_-]{43})$/);
-        return match?match[1]:null;
-      }catch(_){return null;}
-    }
-    function clearPair() {
-      clearTimeout(pairExpiry);pairLink.value='';pairBox.hidden=true;
-    }
-    async function generatePair() {
-      if(busy||!owner)return;
-      clearPair();setBusy(true);
-      try{
-        await verifyOwner(owner.id);
-        const bytes=window.crypto.getRandomValues(new Uint8Array(32));
-        const code=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-        const digest=new Uint8Array(await window.crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)));
-        const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
-        const issued=await client.rpc('parte_device_issue',{p_hash:hash});
-        if(issued.error||issued.data!==true)throw Error('PARTE_PAIR_DENIED');
-        pairLink.value=location.origin+location.pathname+'?nube=1#vincular='+code;
-        pairBox.hidden=false;
-        pairExpiry=setTimeout(clearPair,600000);
-        report('Enlace privado generado · válido durante 10 minutos');
-      }catch(_){report('No se pudo generar el enlace. Comprueba la conexión.');}
-      finally{setBusy(false);}
+    function enrollmentMode(value){
+      enrolling=value;
+      login.elements.password.value='';
+      login.elements.password.autocomplete=value?'new-password':'current-password';
+      loginSubmit.textContent=value?'Crear contraseña':'Iniciar sesión';
+      enrollBtn.textContent=value?'Ya tengo cuenta':'Primer acceso · crear contraseña';
     }
     login.addEventListener('submit',async event=>{
       event.preventDefault();if(busy)return;
-      const input=login.elements.code, code=parseCode(input.value);
-      if(!code){report('Pega un enlace o código de vinculación válido.');return;}
-      setBusy(true);report('Vinculando dispositivo…');
+      const input=login.elements.password, email=login.elements.email.value.trim();
+      if(input.value.length<8){report('La contraseña debe tener al menos 8 caracteres.');return;}
+      setBusy(true);report('Comprobando acceso…');
       try{
         const c=await ensureClient();
-        const response=await fetch(config.url.replace(/\/$/,'')+'/functions/v1/parte-device-pair',{
-          method:'POST',headers:{'Content-Type':'application/json',apikey:config.publishableKey},
-          body:JSON.stringify({code}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'
-        });
-        if(!response.ok)throw Error(response.status===403?'PARTE_PAIR_EXPIRED':'PARTE_PAIR_UNAVAILABLE');
-        const session=await response.json();
-        if(typeof session.access_token!=='string'||typeof session.refresh_token!=='string')throw Error('PARTE_PAIR_UNAVAILABLE');
-        const linked=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-        if(linked.error)throw Error('PARTE_PAIR_UNAVAILABLE');
-        await verifyOwner();
-        const bound=readMeta().data.ownerId;
-        if(bound&&bound!==owner.id)throw Error('PARTE_OWNER_MISMATCH');
-        renderAccount();
-        if(bound===owner.id){setBusy(false);await run();}
+        if(recovering){
+          const result=await c.auth.updateUser({password:input.value});if(result.error)throw result.error;
+          recovering=false;login.elements.email.required=true;login.elements.email.hidden=false;enrollBtn.hidden=false;enrollmentMode(false);
+        }else if(enrolling){
+          const result=await c.auth.signUp({email,password:input.value,options:{emailRedirectTo:location.origin+location.pathname+'?nube=1'}});
+          if(result.error)throw result.error;
+          if(result.data?.session){await c.auth.signOut({scope:'local'});throw Error('PARTE_CONFIRMATION_REQUIRED');}
+          enrollmentMode(false);report('Revisa tu correo para confirmar el acceso. Después inicia sesión con tu contraseña.');return;
+        }else{
+          const result=await c.auth.signInWithPassword({email,password:input.value});if(result.error)throw result.error;
+        }
+        await verifyOwner();await activate();renderAccount();setBusy(false);await run();panel.close();
       }catch(error){
-        if(client)try{await client.auth.signOut({scope:'local'});}catch(_){}
+        if(!recovering&&client)try{await client.auth.signOut({scope:'local'});}catch(_){}
         owner=null;renderAccount();
-        report(error.message==='PARTE_PAIR_EXPIRED'?'El enlace ya se usó o ha caducado. Genera otro desde un dispositivo vinculado.':
-          error.message==='PARTE_OWNER_MISMATCH'?'Los documentos pertenecen a otro espacio. No se han enviado ni modificado.':
-          'No se pudo vincular el dispositivo. Los documentos locales siguen intactos.');
+        report(error.message==='PARTE_OWNER_MISMATCH'?'Este navegador está vinculado a otro espacio. Los datos no se han modificado.':error.message==='PARTE_ACCOUNT_NOT_ALLOWED'?'Correo no autorizado.':'No se pudo completar el acceso. Comprueba el correo, contraseña y conexión.');
       }finally{input.value='';setBusy(false);}
     });
     panel.addEventListener('click',async event=>{
       const action=event.target.closest('[data-action]')?.dataset.action;
-      if(action==='close'){clearPair();panel.close();return;}
+      if(action==='close'){panel.close();return;}
       if(busy)return;
-      if(action==='pair')await generatePair();
-      if(action==='copyPair'&&pairLink.value){try{await navigator.clipboard.writeText(pairLink.value);report('Enlace copiado. Ábrelo en el otro dispositivo.');}catch(_){pairLink.select();report('Selecciona y copia el enlace.');}}
+      if(action==='enroll'&&!recovering)enrollmentMode(!enrolling);
+      if(action==='reset'){
+        const email=login.elements.email.value.trim();
+        if(!email){report('Escribe primero tu correo electrónico.');return;}
+        setBusy(true);
+        try{const c=await ensureClient();const result=await c.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+'?nube=1'});if(result.error)throw result.error;report('Revisa tu correo para cambiar tu contraseña.');}
+        catch(_){report('No se pudo solicitar el cambio de contraseña. Vuelve a intentarlo.');}finally{setBusy(false);}
+      }
       if(action==='backup')downloadBackup();
-      if(action==='activate')await activate();
+      if(action==='activate'){try{await activate();await run();}catch(_){report('No se activó el guardado. Los datos locales se conservan.');}}
       if(action==='sync')await run();
       if(action==='logout'){
         setBusy(true);
-        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;login.elements.code.value='';clearPair();conflicts=[];showConflicts();renderAccount();}
-        catch(_){report('No se pudo desvincular este dispositivo.');}finally{setBusy(false);}
+        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;login.elements.password.value='';conflicts=[];showConflicts();renderAccount();}
+        catch(_){report('No se pudo cerrar la sesión.');}finally{setBusy(false);}
       }
     });
     function notifyChange() {
@@ -376,18 +346,12 @@
     window.addEventListener('online',notifyChange);
     window.addEventListener('focus',notifyChange);
     setInterval(pollRemote,60000);
-    panel.addEventListener('close',clearPair);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)notifyChange();});
-    // Fragment is never sent to the web server and is removed from the address after reading.
-    const fragment=String(location.hash||'');
-    if(fragment.startsWith('#vincular=')) {
-      const match=fragment.match(/^#vincular=([A-Za-z0-9_-]{43})$/);
-      history.replaceState(null,'',location.pathname+location.search);
-      if(match)login.elements.code.value=match[1];
+    if(new URLSearchParams(location.search).get('nube')==='1'||String(location.hash||'').includes('type=recovery')) {
       open();
-    }else if(new URLSearchParams(location.search).get('nube')==='1') {
-      open().then(()=>{if(owner)notifyChange();});
-    }else notifyChange();
+    }else{
+      open().then(()=>{if(owner&&!recovering&&panel.open)panel.close();}).catch(()=>{});
+    }
     return {notifyChange,beforeDelete};
   }
   window.ParteCloudUI={mount};
