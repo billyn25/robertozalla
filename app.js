@@ -1719,13 +1719,15 @@
 
       const meta = document.createElement('div');
       meta.className = 'document-card__meta';
+      const modified = formatDateTime(documentData.updatedAt);
       [
-        company?.name || 'Empresa eliminada',
-        formatDateForDisplay(fields.documentDate),
-        formatCurrency(parseNumber(fields.grandTotalAmount)),
-        `Modificado ${formatDateTime(documentData.updatedAt)}`
-      ].filter(Boolean).forEach(text => {
+        ['company', company?.name || 'Empresa eliminada'],
+        ['date', formatDateForDisplay(fields.documentDate) || 'Sin fecha'],
+        ['amount', formatCurrency(parseNumber(fields.grandTotalAmount))],
+        ['modified', modified ? `Modificado ${modified}` : '']
+      ].filter(([,text]) => Boolean(text)).forEach(([kind,text]) => {
         const span = document.createElement('span');
+        span.className = 'document-card__meta-' + kind;
         span.textContent = text;
         meta.appendChild(span);
       });
