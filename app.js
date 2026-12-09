@@ -220,6 +220,7 @@
     documents: loadJSON(STORAGE.documents, []),
     counters: loadJSON(STORAGE.counters, {}),
     currentDocumentId: null,
+    automaticNumber: null,
     documentFolderId: null,
     privateCloudDrafts: loadJSON(PRIVATE_CLOUD_DRAFTS, []),
     subtotalMode: 'combined',
@@ -529,7 +530,7 @@
       }
       recoverPdfDraft=false;clearPdfReturnRecovery();
       clearPrivatePdfOutput();
-      hydrateDocument(makeBlankDocument(state.activeCompanyId),null);
+      hydrateDocument(makeBlankDocument(state.activeCompanyId),null,true);
       saveDraftNow();
     } else if (!state.currentDocumentId&&!state.dirty) {
       const available=privateCloudDrafts().find(item=>canViewDocumentRecord(state.documents.find(record=>record.id===item.currentDocumentId)));
@@ -558,7 +559,7 @@
     if (pdfRecovery && !currentDocumentAccessible(pdfRecovery.currentDocumentId)) {
       const original=state.documents.find(item=>item.id===pdfRecovery.currentDocumentId);
       suspendPrivateCloudDraft({...pdfRecovery,baseline:documentChangeFingerprint(original),signatureEdited:JSON.stringify(original?.signatures||{})!==JSON.stringify(pdfRecovery.data?.signatures||{})});
-      hydrateDocument(makeBlankDocument(state.activeCompanyId),null);
+      hydrateDocument(makeBlankDocument(state.activeCompanyId),null,true);
     } else if (pdfRecovery) {
       recoverPdfDraft = true;
       hydrateDocument(pdfRecovery.data, pdfRecovery.currentDocumentId || null);
@@ -573,7 +574,7 @@
       updateDraftStatus();
     } else {
       // Entrada normal: hoja nueva y limpia.
-      hydrateDocument(makeBlankDocument(state.activeCompanyId), null);
+      hydrateDocument(makeBlankDocument(state.activeCompanyId), null, true);
     }
 
     renderCompanyHeader();
@@ -611,6 +612,7 @@
 
     els.documentForm.addEventListener('input', event => {
       if (event.target.closest('#itemsBody')) return;
+      if (event.target.name === 'documentNumber') state.automaticNumber = null;
       const breakdownIds = new Set(['materialsAmount', 'laborAmount', 'travelAmount', 'extraAmount']);
       if (breakdownIds.has(event.target.id)) {
         // Las líneas y el desglose son conceptos acumulables.
@@ -631,6 +633,7 @@
 
     els.documentForm.addEventListener('change', event => {
       if (event.target.closest('#itemsBody')) return;
+      if (event.target.name === 'documentNumber') state.automaticNumber = null;
       calculateTotals();
       markDirty();
     });
@@ -858,9 +861,10 @@
       const previousNumber = String(numberField.value || '').trim();
       // A company switch must never carry a saved document's number to its copy.
       // Refresh automatic suggestions for the destination company, including blank sheets.
-      if (wasSavedDocument || !previousNumber || /^(?:\d{6}-\d{2,}|\d{4}-\d{4,})$/.test(previousNumber)) {
+      if (wasSavedDocument || !previousNumber || state.automaticNumber === previousNumber) {
         numberField.value = nextDocumentNumber(nextCompanyId);
-      }
+        state.automaticNumber = numberField.value;
+      } else state.automaticNumber = null;
     }
     markDirty();
   }
@@ -1011,6 +1015,18 @@
     }
 
     return `${dayCode}-${String(highest + 1).padStart(2, '0')}`;
+  }
+
+  // Only a generated suggestion is refreshed. Never alter a manually entered,
+  // recovered, saved, or PDF-issued document number.
+  function refreshAutomaticNumber() {
+    if (state.currentDocumentId || state.exportingPdf || typeof state.automaticNumber !== 'string') return;
+    const field = els.documentForm.elements.namedItem('documentNumber');
+    if (!field || String(field.value || '').trim() !== state.automaticNumber) return;
+    const number = nextDocumentNumber(state.activeCompanyId);
+    if (number === state.automaticNumber) return;
+    field.value = number;
+    state.automaticNumber = number;
   }
 
   function commitDocumentNumber(companyId, documentNumber) {
@@ -1254,7 +1270,7 @@
     return changed || signatureChanged;
   }
 
-  function hydrateDocument(documentData, documentId = null) {
+  function hydrateDocument(documentData, documentId = null, automaticNumber = false) {
     const fallback = makeBlankDocument(documentData?.companyId || state.activeCompanyId);
     const data = {
       ...fallback,
@@ -1270,6 +1286,7 @@
     }
 
     state.currentDocumentId = documentId;
+    state.automaticNumber = automaticNumber && !documentId ? String(data.fields.documentNumber || '') : null;
     state.subtotalMode = data.subtotalMode === 'manual' ? 'manual' : 'combined';
     state.grandTotalMode = data.grandTotalMode || 'auto';
 
@@ -1685,7 +1702,7 @@
     if (hasMeaningfulData() && !confirm('¿Crear una hoja nueva? El borrador actual se reemplazará, aunque los documentos guardados no se borran.')) return;
     recoverPdfDraft = false;
     clearPdfReturnRecovery();
-    hydrateDocument(makeBlankDocument(state.activeCompanyId), null);
+    hydrateDocument(makeBlankDocument(state.activeCompanyId), null, true);
     saveDraftNow();
     showToast('Hoja nueva preparada.');
     notifyCloudChange();
@@ -1697,6 +1714,7 @@
     formatAllMoneyFields();
     calculateTotals();
 
+    refreshAutomaticNumber();
     const numberField = els.documentForm.querySelector('[name="documentNumber"]');
     if (numberField && !String(numberField.value || '').trim()) {
       numberField.value = nextDocumentNumber(state.activeCompanyId);
@@ -1732,6 +1750,8 @@
 
     if (existing?.signatures && !state.signatureEdited) data.signatures = structuredClone(existing.signatures);
     const enrollEdited = shouldEnrollEditedDocument(existing, data, state.dirty, state.savedEditBaseline, state.signatureEdited);
+    const previousId = state.currentDocumentId;
+    const previousDocuments = [...state.documents];
     if (existing) {
       state.currentDocumentId = existing.id;
       state.documents[targetIndex] = {
@@ -1746,9 +1766,20 @@
       });
     }
 
-    commitDocumentNumber(data.companyId, docNumber);
     state.documents.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     const savedLocally = saveJSON(STORAGE.documents, state.documents);
+    if (!savedLocally) {
+      state.documents = previousDocuments;
+      state.currentDocumentId = previousId;
+      state.dirty = true;
+      updateDraftStatus('No guardado · revisa el almacenamiento');
+      showToast('No se ha guardado el documento. No cierres la página y vuelve a intentarlo.', 'error');
+      return;
+    }
+    state.automaticNumber = null;
+    recoverPdfDraft = false;
+    clearPdfReturnRecovery();
+    commitDocumentNumber(data.companyId, docNumber);
     if (savedLocally) {
       if (enrollEdited) cloudSync.enrollEditedDocument(state.currentDocumentId);
       notifyCloudChange();
@@ -2005,6 +2036,7 @@
       dirty: state.dirty
     };
     state.exportingPdf = true;
+    state.automaticNumber = null;
     if (!savedVersion) {
       [...els.itemsBody.querySelectorAll('tr')].forEach(row => {
         const price = row.querySelector('[data-field="price"]')?.value?.trim() || '';
@@ -2837,6 +2869,7 @@ async function vConsentSignatures(doc,y,f,sigs){
           // Confirm durable write before altering in-memory state; no RAM fallback for cloud imports.
           localStorage.setItem(STORAGE[type], JSON.stringify(records));
           state[type] = records;
+          if (kind === 'document') refreshAutomaticNumber();
           if (kind === 'company') {
             if (state.activeCompanyId === id) {
               const bank = els.documentForm.elements.namedItem('bankAccount');
@@ -2863,6 +2896,7 @@ async function vConsentSignatures(doc,y,f,sigs){
           }
           localStorage.setItem(STORAGE.counters, JSON.stringify(counters));
           state.counters = counters;
+          refreshAutomaticNumber();
         } catch (_) { /* The server still refuses duplicate numbers. Do not block offline edits. */ }
       },
       isCloudCached,
