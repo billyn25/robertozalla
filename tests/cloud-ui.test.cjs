@@ -17,7 +17,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
     };
   }
   const ids=['parteCloudState','parteCloudAccount','parteCloudLogin','parteCloudWorkspace','parteCloudConsent',
-    'parteCloudSync','parteCloudConfirm','parteCloudConflicts','parteCloudEnroll','parteCloudPasswordConfirm','parteCloudLoginSubmit','parteCloudLoginHelp','draftStatus','pdfBtn','newDocumentBtn','documentsBtn','saveDocumentBtn'];
+    'parteCloudModes','parteCloudModeLogin','parteCloudFormTitle','parteCloudEmailLabel','parteCloudPasswordLabel','parteCloudReset','parteCloudBack','parteCloudShowPassword','parteCloudButtonText','parteCloudSync','parteCloudConfirm','parteCloudConflicts','parteCloudEnroll','parteCloudPasswordConfirm','parteCloudLoginSubmit','parteCloudLoginHelp','draftStatus','pdfBtn','newDocumentBtn','documentsBtn','saveDocumentBtn'];
   ids.forEach(id=>map.set(id,element()));const login=map.get('parteCloudLogin');
   const appbar=element('header'), nav=element('nav');
   appbar.classList={values:new Set(),add(value){this.values.add(value)}};
@@ -63,7 +63,7 @@ test('signup explicitly sends no records; minimum eight characters',async()=>{
  const h=harness();await ready();await h.action('enroll');
  h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='short';
  await h.submit();assert.equal(h.calls.signup,0);
- h.login.elements.password.value='eight888';await h.submit();
+ h.login.elements.password.value='eight888';h.login.elements.passwordConfirm.value='eight888';await h.submit();
  assert.equal(h.calls.signup,1);assert.equal(h.calls.login,0);assert.equal(h.calls.read,0);assert.equal(h.calls.write,0);
  assert.equal(h.login.elements.password.value,'');
 });
@@ -80,9 +80,20 @@ test('successful login activates automatically without backup prompt, excludes h
 });
 test('recover password only after user explicitly requests it',async()=>{
  const h=harness();await ready();await h.action('reset');assert.equal(h.calls.otp,0);
- h.login.elements.email.value='dummy@example.invalid';await h.action('reset');assert.equal(h.calls.otp,1);assert.equal(h.calls.read,0);
+ h.login.elements.email.value='dummy@example.invalid';await h.submit();assert.equal(h.calls.otp,1);assert.equal(h.calls.read,0);
 });
 test('cloud button placement preserved',()=>{
- const h=harness();assert.equal(h.button['aria-label'],'Nube');
+ const h=harness();assert.equal(h.button['aria-label'],'Nube · Sin sesión');
  assert.deepEqual(h.nav.children,[h.map.get('newDocumentBtn'),h.map.get('documentsBtn'),h.map.get('saveDocumentBtn'),h.button,h.map.get('pdfBtn')]);
+});
+
+test('clear screen modes and accessible status labels',async()=>{
+ const h=harness();await ready();assert.equal(h.button.dataset.status,'signed-out');
+ await h.action('enroll');assert.equal(h.map.get('parteCloudFormTitle').textContent,'Crea tu cuenta');assert.equal(h.map.get('parteCloudPasswordConfirm').hidden,false);
+ h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';h.login.elements.passwordConfirm.value='wrong888';await h.submit();assert.equal(h.calls.signup,0);
+ await h.action('login');assert.equal(h.map.get('parteCloudPasswordConfirm').hidden,true);assert.equal(h.map.get('parteCloudLoginSubmit').textContent,'Iniciar sesión');
+ await h.action('reset');assert.equal(h.map.get('parteCloudPasswordLabel').hidden,true);assert.equal(h.map.get('parteCloudLoginSubmit').textContent,'Enviar enlace');
+ await h.action('login');h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
+ assert.equal(h.button.dataset.status,'connected');assert.equal(h.button['aria-label'],'Nube · Conectada');
+ await h.action('logout');assert.equal(h.button.dataset.status,'signed-out');assert.equal(h.button['aria-label'],'Nube · Sin sesión');
 });

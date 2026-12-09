@@ -39,23 +39,23 @@
 
     const button=document.createElement('button');
     button.type='button'; button.className='action-button action-button--quiet'; button.id='cloudSyncBtn';
-    button.setAttribute('aria-label','Nube');
-    button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg><span>Nube</span>';
+    button.setAttribute('aria-label','Nube · Sin sesión');
+    button.dataset.status='signed-out';
+    button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg><span id="parteCloudButtonText">Nube</span>';
     const host=document.querySelector('nav.appbar__actions[aria-label="Acciones del documento"]');
     const appbar=host?.closest('.appbar');
     const pdfButton=document.getElementById('pdfBtn');
     if (!host || !appbar || !pdfButton) return noop;
     host.insertBefore(button,pdfButton);
     appbar.classList.add('has-cloud-sync');
-    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=4';
+    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=5';
     document.head.append(stylesheet);
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
-    panel.innerHTML='<section class="parte-cloud-heading"><div><h2 id="parteCloudTitle">Copia privada en la nube</h2><p id="parteCloudState" role="status" aria-live="polite">Acceso privado</p></div><button type="button" data-action="close" aria-label="Cerrar">×</button></section>'
-      +'<p>Los documentos siguen guardados en este dispositivo. La sincronización es opcional y no reemplaza una versión distinta sin aviso.</p>'
-      +'<form id="parteCloudLogin"><p>Usa el mismo correo y contraseña en móvil y ordenador. Los documentos nuevos se guardarán automáticamente.</p><label>Correo electrónico<input type="email" name="email" autocomplete="username" required></label><label>Contraseña<input type="password" name="password" autocomplete="current-password" required minlength="8"></label><button type="submit" id="parteCloudLoginSubmit">Iniciar sesión</button><button type="button" data-action="enroll" id="parteCloudEnroll">Primer acceso · crear contraseña</button><button type="button" data-action="reset">He olvidado mi contraseña</button></form>'
-      +'<section id="parteCloudWorkspace" hidden><p id="parteCloudAccount"></p><div class="parte-cloud-actions"><button type="button" data-action="backup">Descargar copia local</button><button type="button" data-action="logout">Cerrar sesión</button></div>'
-      +'<section id="parteCloudConsent" hidden><p>Los documentos antiguos quedan en este dispositivo. Se compartirán los documentos nuevos y las empresas.</p><button type="button" data-action="activate">Activar guardado automático</button></section>'
-      +'<button type="button" id="parteCloudSync" data-action="sync" hidden>Sincronizar ahora</button><div id="parteCloudConflicts" aria-live="polite"></div></section>';
+    panel.innerHTML='<header class="parte-cloud-heading"><div class="parte-cloud-brand"><span class="parte-cloud-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg></span><div><span class="parte-cloud-eyebrow">PARTE DIGITAL</span><h2 id="parteCloudTitle">Tu cuenta</h2></div></div><button type="button" data-action="close" aria-label="Cerrar">×</button></header>'
+      +'<nav id="parteCloudModes" class="parte-cloud-tabs" aria-label="Acceso a la cuenta"><button type="button" data-action="login" id="parteCloudModeLogin" aria-pressed="true">Iniciar sesión</button><button type="button" data-action="enroll" id="parteCloudEnroll" aria-pressed="false">Registrarse</button></nav>'
+      +'<form id="parteCloudLogin"><h3 id="parteCloudFormTitle">Bienvenido de nuevo</h3><p id="parteCloudLoginHelp">Accede con tu correo y contraseña.</p><label id="parteCloudEmailLabel">Correo electrónico<input type="email" name="email" autocomplete="username" placeholder="tu@correo.es" required></label><label id="parteCloudPasswordLabel">Contraseña<span class="parte-cloud-password"><input type="password" name="password" autocomplete="current-password" required minlength="8"><button type="button" data-action="show-password" id="parteCloudShowPassword" aria-label="Mostrar contraseña">Ver</button></span></label><label id="parteCloudPasswordConfirm" hidden>Repite la contraseña<input type="password" name="passwordConfirm" autocomplete="new-password" minlength="8"></label><button type="button" data-action="reset" id="parteCloudReset" class="parte-cloud-text-link">¿Olvidaste tu contraseña?</button><button type="submit" id="parteCloudLoginSubmit">Iniciar sesión</button><button type="button" data-action="login" id="parteCloudBack" class="parte-cloud-text-link" hidden>Volver a iniciar sesión</button></form>'
+      +'<section id="parteCloudWorkspace" hidden><div class="parte-cloud-profile"><span class="parte-cloud-profile-icon" aria-hidden="true">✓</span><div><strong>Cuenta conectada</strong><p id="parteCloudAccount"></p></div></div><p>Los documentos nuevos se guardan en móvil y ordenador al pulsar Guardar.</p><div class="parte-cloud-actions"><button type="button" id="parteCloudSync" data-action="sync" hidden>Sincronizar ahora</button><button type="button" data-action="logout">Cerrar sesión</button></div><section id="parteCloudConsent" hidden><button type="button" data-action="activate">Activar guardado automático</button></section><button type="button" data-action="backup" class="parte-cloud-text-link">Descargar copia local</button><div id="parteCloudConflicts" aria-live="polite"></div></section>'
+      +'<div id="parteCloudState" class="parte-cloud-status" role="status" aria-live="polite">Sin sesión</div><p class="parte-cloud-footnote">Tus documentos locales se conservan.</p>';
     document.body.append(panel);
     // Static content only; private values and record IDs are displayed with textContent.
     const $=id=>document.getElementById(id);
@@ -63,9 +63,31 @@
     const workspace=$('parteCloudWorkspace'), consent=$('parteCloudConsent'), syncBtn=$('parteCloudSync');
     const conflictBox=$('parteCloudConflicts');
     const loginSubmit=$('parteCloudLoginSubmit'), enrollBtn=$('parteCloudEnroll');
-    let enrolling=false,recovering=String(location.hash||'').includes('type=recovery');
+    let mode='login',recovering=String(location.hash||'').includes('type=recovery');
     let sdk, client, owner=null, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
-    const report = text => {stateEl.textContent=text;button.title=text;};
+    const report = (text,tone=owner?'connected':'signed-out') => {
+      stateEl.textContent=text;stateEl.dataset.status=tone;button.dataset.status=tone;button.title=text;
+      const label={connected:'Conectada',warning:'Pendiente',syncing:'Sincronizando', 'signed-out':'Sin sesión'}[tone]||'Sin sesión';
+      button.setAttribute('aria-label','Nube · '+label);const caption=$('parteCloudButtonText');if(caption)caption.textContent=tone==='connected'?'Nube activa':'Nube';
+    };
+    function setMode(value) {
+      mode=value; recovering=value==='recovery';
+      const signup=value==='signup', reset=value==='reset', change=value==='recovery';
+      const password=login.elements.password, confirm=login.elements.passwordConfirm;
+      password.value='';password.type='password';confirm.value='';
+      login.elements.email.required=!change;$('parteCloudEmailLabel').hidden=change;
+      $('parteCloudPasswordLabel').hidden=reset;password.required=!reset;password.disabled=reset;
+      password.autocomplete=signup||change?'new-password':'current-password';
+      $('parteCloudPasswordConfirm').hidden=!(signup||change);confirm.required=signup||change;
+      $('parteCloudReset').hidden=value!=='login';$('parteCloudBack').hidden=!(reset||change);
+      $('parteCloudModes').hidden=reset||change||!!owner;
+      $('parteCloudModeLogin').setAttribute('aria-pressed',String(value==='login'));enrollBtn.setAttribute('aria-pressed',String(signup));
+      $('parteCloudFormTitle').textContent={login:'Bienvenido de nuevo',signup:'Crea tu cuenta',reset:'Recupera tu contraseña',recovery:'Nueva contraseña'}[value];
+      $('parteCloudLoginHelp').textContent={login:'Accede con tu correo y contraseña.',signup:'Solo para el primer acceso. Mínimo 8 caracteres.',reset:'Te enviaremos un enlace a tu correo.',recovery:'Elige una contraseña de al menos 8 caracteres.'}[value];
+      loginSubmit.textContent={login:'Iniciar sesión',signup:'Crear cuenta',reset:'Enviar enlace',recovery:'Guardar contraseña'}[value];
+      $('parteCloudShowPassword').textContent='Ver';$('parteCloudShowPassword').setAttribute('aria-label','Mostrar contraseña');
+    }
+    setMode(recovering?'recovery':'login');
     const same = (a,b) => Core.canonical(a)===Core.canonical(b);
     function readMeta() {
       const raw=localStorage.getItem(metaKey);
@@ -110,17 +132,19 @@
       conflictBox.append(list);
     }
     function renderAccount() {
-      login.hidden=!!owner;workspace.hidden=!owner;
-      accountEl.textContent=owner?'Sesión iniciada · espacio privado':'';
+      login.hidden=!!owner&&!recovering;workspace.hidden=!owner||recovering;
+      $('parteCloudModes').hidden=!!owner||mode==='reset'||recovering;
+      accountEl.textContent=owner?owner.email||'Espacio privado':'';
+      if(recovering){report('Introduce tu nueva contraseña.','signed-out');return;}
       let bound;
-      try {bound=readMeta().data.ownerId;} catch (_){report('Copia de control local dañada; no se sincronizará.');consent.hidden=true;syncBtn.hidden=true;return;}
+      try {bound=readMeta().data.ownerId;} catch (_){report('No se puede sincronizar la copia local.','warning');consent.hidden=true;syncBtn.hidden=true;return;}
       const compatible=owner && (!bound||bound===owner.id);
       consent.hidden=!compatible||!!bound;
       syncBtn.hidden=!compatible||!bound;
-      if (owner&&!compatible) report('Este navegador está vinculado a otro espacio privado. No se enviará ningún documento.');
-      else if (owner&&!bound) report('Sesión autorizada. Activando guardado automático.');
+      if (owner&&!compatible) report('Este navegador está vinculado a otra cuenta.','warning');
+      else if (owner&&!bound) report('Activando guardado automático…','syncing');
       else if (owner) report('Sesión iniciada · sincronización activa');
-      else report('Inicia sesión · documentos locales conservados');
+      else report('Sin sesión','signed-out');
     }
     async function ensureClient() {
       if(client)return client;
@@ -130,7 +154,7 @@
       });
       client.auth.onAuthStateChange((event,session)=>{
         // Do not await network inside auth callback.
-        if(event==='PASSWORD_RECOVERY'){recovering=true;enrolling=false;loginSubmit.textContent='Guardar nueva contraseña';login.elements.email.required=false;login.elements.email.hidden=true;enrollBtn.hidden=true;login.elements.password.autocomplete='new-password';if(!panel.open)panel.showModal();}
+        if(event==='PASSWORD_RECOVERY'){owner=null;setMode('recovery');renderAccount();if(!panel.open)panel.showModal();}
         if(event==='SIGNED_OUT'||!session?.user||owner&&owner.id!==session.user.id) {
           owner=null;backupFingerprint=null;renderAccount();
         }
@@ -188,6 +212,7 @@
     function setBusy(value) {
       busy=value;
       for(const el of panel.querySelectorAll('button,input')) if(el.type!=='button'||el.dataset.action!=='close')el.disabled=value;
+      if(!value)login.elements.password.disabled=mode==='reset';
     }
     function fingerprint(snapshot) {
       return Core.canonical({companies:snapshot.companies,documents:snapshot.documents,counters:snapshot.counters});
@@ -210,12 +235,13 @@
       renderAccount();
     }
     async function run() {
+      if(recovering)return;
       if(busy){rerun=true;return;}
-      if(!navigator.onLine){report('Sin conexión · cambios conservados en este dispositivo');return;}
+      if(!navigator.onLine){report('Sin conexión · guardado local','warning');return;}
       let current;
-      try {current=readMeta();}catch(_){report('No se puede leer la copia de control local.');return;}
+      try {current=readMeta();}catch(_){report('No se puede leer la copia de control local.','warning');return;}
       if(!current.data.ownerId)return;
-      setBusy(true);rerun=false;report('Comprobando documentos…');
+      setBusy(true);rerun=false;report('Sincronizando…','syncing');
       try {
         await verifyOwner(current.data.ownerId);
         let observedStamp=null;
@@ -223,11 +249,11 @@
         lastRemoteStamp=observedStamp;
         conflicts=result.conflicts;showConflicts();renderAccount();
         report(conflicts.length?'Sincronización parcial · '+conflicts.length+' pendientes sin sobrescribir':
-          'Sincronización al día · '+result.pushed+' enviados, '+result.pulled+' recuperados');
+          'Sincronización al día', conflicts.length?'warning':'connected');
       }catch(error){
         lastRemoteStamp=null;
         if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
-        else report('Sincronización pendiente · los documentos locales se conservan');
+        else report('Sincronización pendiente · guardado local','warning');
       }finally{
         setBusy(false); if(rerun){rerun=false;notifyChange();}
       }
@@ -259,56 +285,56 @@
       finally{setBusy(false);renderAccount();}
       if(owner&&!recovering)await run();
     }
-    function enrollmentMode(value){
-      enrolling=value;
-      login.elements.password.value='';
-      login.elements.password.autocomplete=value?'new-password':'current-password';
-      loginSubmit.textContent=value?'Crear contraseña':'Iniciar sesión';
-      enrollBtn.textContent=value?'Ya tengo cuenta':'Primer acceso · crear contraseña';
-    }
     login.addEventListener('submit',async event=>{
       event.preventDefault();if(busy)return;
-      const input=login.elements.password, email=login.elements.email.value.trim();
-      if(input.value.length<8){report('La contraseña debe tener al menos 8 caracteres.');return;}
-      setBusy(true);report('Comprobando acceso…');
+      const input=login.elements.password, email=login.elements.email.value.trim(), submittedMode=mode;
+      if(submittedMode!=='recovery'&&!email){report('Introduce tu correo electrónico.','signed-out');return;}
+      if(submittedMode!=='reset'&&input.value.length<8){report('Mínimo 8 caracteres.','signed-out');return;}
+      if(['signup','recovery'].includes(submittedMode)&&input.value!==login.elements.passwordConfirm.value){report('Las contraseñas no coinciden.','signed-out');return;}
+      setBusy(true);report('Un momento…','syncing');
       try{
         const c=await ensureClient();
-        if(recovering){
+        if(submittedMode==='reset'){
+          const result=await c.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+'?nube=1'});if(result.error)throw result.error;
+          setMode('login');report('Revisa tu correo para cambiar la contraseña.','signed-out');return;
+        }
+        if(submittedMode==='recovery'){
           const result=await c.auth.updateUser({password:input.value});if(result.error)throw result.error;
-          recovering=false;login.elements.email.required=true;login.elements.email.hidden=false;enrollBtn.hidden=false;enrollmentMode(false);
-        }else if(enrolling){
+          setMode('login');
+        }else if(submittedMode==='signup'){
           const result=await c.auth.signUp({email,password:input.value,options:{emailRedirectTo:location.origin+location.pathname+'?nube=1'}});
           if(result.error)throw result.error;
           if(result.data?.session){await c.auth.signOut({scope:'local'});throw Error('PARTE_CONFIRMATION_REQUIRED');}
-          enrollmentMode(false);report('Revisa tu correo para confirmar el acceso. Después inicia sesión con tu contraseña.');return;
+          setMode('login');report('Confirma tu correo y después inicia sesión.','signed-out');return;
         }else{
           const result=await c.auth.signInWithPassword({email,password:input.value});if(result.error)throw result.error;
         }
         await verifyOwner();await activate();renderAccount();setBusy(false);await run();panel.close();
       }catch(error){
-        if(!recovering&&client)try{await client.auth.signOut({scope:'local'});}catch(_){}
+        if(submittedMode!=='reset'&&!recovering&&client)try{await client.auth.signOut({scope:'local'});}catch(_){}
         owner=null;renderAccount();
-        report(error.message==='PARTE_OWNER_MISMATCH'?'Este navegador está vinculado a otro espacio. Los datos no se han modificado.':error.message==='PARTE_ACCOUNT_NOT_ALLOWED'?'Correo no autorizado.':'No se pudo completar el acceso. Comprueba el correo, contraseña y conexión.');
-      }finally{input.value='';setBusy(false);}
+        const message=error.message==='PARTE_OWNER_MISMATCH'?'Este navegador pertenece a otra cuenta.':error.message==='PARTE_ACCOUNT_NOT_ALLOWED'?'Correo no autorizado.':submittedMode==='reset'?'No se pudo enviar el enlace. Inténtalo de nuevo.':error.code==='email_not_confirmed'?'Confirma tu correo antes de entrar.':'No se pudo completar el acceso. Revisa tus datos.';
+        report(message,'signed-out');
+      }finally{input.value='';login.elements.passwordConfirm.value='';setBusy(false);}
     });
     panel.addEventListener('click',async event=>{
       const action=event.target.closest('[data-action]')?.dataset.action;
       if(action==='close'){panel.close();return;}
       if(busy)return;
-      if(action==='enroll'&&!recovering)enrollmentMode(!enrolling);
-      if(action==='reset'){
-        const email=login.elements.email.value.trim();
-        if(!email){report('Escribe primero tu correo electrónico.');return;}
-        setBusy(true);
-        try{const c=await ensureClient();const result=await c.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+'?nube=1'});if(result.error)throw result.error;report('Revisa tu correo para cambiar tu contraseña.');}
-        catch(_){report('No se pudo solicitar el cambio de contraseña. Vuelve a intentarlo.');}finally{setBusy(false);}
+      if(action==='login'||action==='enroll'||action==='reset'){
+        if(recovering&&action==='login'){try{await client?.auth.signOut({scope:'local'});}catch(_){}owner=null;}
+        setMode(action==='enroll'?'signup':action==='reset'?'reset':'login');report('Sin sesión','signed-out');
+      }
+      if(action==='show-password'){
+        const input=login.elements.password;const visible=input.type==='password';input.type=visible?'text':'password';
+        $('parteCloudShowPassword').textContent=visible?'Ocultar':'Ver';$('parteCloudShowPassword').setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
       }
       if(action==='backup')downloadBackup();
-      if(action==='activate'){try{await activate();await run();}catch(_){report('No se activó el guardado. Los datos locales se conservan.');}}
+      if(action==='activate'){try{await activate();await run();}catch(_){report('No se activó el guardado. Los datos locales se conservan.','warning');}}
       if(action==='sync')await run();
       if(action==='logout'){
         setBusy(true);
-        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;login.elements.password.value='';conflicts=[];showConflicts();renderAccount();}
+        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;setMode('login');conflicts=[];showConflicts();renderAccount();}
         catch(_){report('No se pudo cerrar la sesión.');}finally{setBusy(false);}
       }
     });
@@ -320,7 +346,7 @@
       timer=setTimeout(run,1200);
     }
     async function pollRemote() {
-      if(busy||polling||document.hidden||!navigator.onLine||suppressAuto&&!owner)return;
+      if(recovering||busy||polling||document.hidden||!navigator.onLine||suppressAuto&&!owner)return;
       let bound;
       try {bound=readMeta().data.ownerId;}catch(_){return;}
       if(!bound)return;
