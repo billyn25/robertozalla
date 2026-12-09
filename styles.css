@@ -2639,6 +2639,11 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
 }
 
 /* RFG: two readable columns; labels cannot force the checkbox beyond its cell. */
+@media screen and (min-width: 761px) {
+  .paper .service-boxes:has(label:not([hidden]) > [name="workRenovation"]) {
+    grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr) !important;
+  }
+}
 .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 2px 8px !important;
