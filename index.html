@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=history-cards-20261209-v2">
+  <link rel="stylesheet" href="styles.css?v=toolbar-dialog-polish-20261209">
   <link rel="stylesheet" href="cloud-sync.css?v=7">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -32,15 +32,15 @@
     </div>
 
     <nav class="appbar__actions" aria-label="Acciones del documento">
-      <button class="action-button action-button--quiet" id="newDocumentBtn" type="button">
+      <button class="action-button action-button--quiet" id="newDocumentBtn" type="button" aria-label="Nueva hoja" title="Nueva hoja">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         <span>Nueva</span>
       </button>
-      <button class="action-button action-button--quiet" id="documentsBtn" type="button">
+      <button class="action-button action-button--quiet" id="documentsBtn" type="button" aria-label="Mis documentos" title="Mis documentos">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h5l2 2H18.5A1.5 1.5 0 0 1 20 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-12Z"/></svg>
         <span>Guardadas</span>
       </button>
-      <button class="action-button action-button--quiet" id="saveDocumentBtn" type="button">
+      <button class="action-button action-button--quiet" id="saveDocumentBtn" type="button" aria-label="Guardar documento" title="Guardar documento">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12l2 2v14H5V4Z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>
         <span>Guardar</span>
       </button>
@@ -341,7 +341,7 @@
       <div class="documents-tools">
         <label class="search-field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-          <input id="documentSearch" type="search" placeholder="Buscar cliente, número, fecha o empresa">
+          <input id="documentSearch" type="search" aria-label="Buscar por cliente, número, fecha o empresa" placeholder="Buscar cliente, número, fecha o empresa">
         </label>
         <span id="documentsCount"></span>
       </div>
@@ -380,6 +380,6 @@
   <script src="cloud-sync-config.js?v=3"></script>
   <script src="cloud-sync-core.js?v=8"></script>
   <script src="cloud-sync-ui.js?v=11"></script>
-  <script src="app.js?v=history-edits-20261209-v2"></script>
+  <script src="app.js?v=toolbar-dialog-polish-20261209"></script>
 </body>
 </html>

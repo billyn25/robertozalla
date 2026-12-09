@@ -742,6 +742,7 @@
 
     const workProfileChanged = workProfileForCompany(previousCompanyId) !== workProfileForCompany(nextCompanyId);
     state.activeCompanyId = nextCompanyId;
+    els.companySelect.title = nextCompany?.name || '';
     setStorageItem(STORAGE.activeCompany, nextCompanyId);
     if (workProfileChanged) clearWorkTypeChecks();
     renderCompanyHeader();
@@ -1208,6 +1209,7 @@
       option.selected = company.id === current;
       els.companySelect.appendChild(option);
     });
+    els.companySelect.title = state.companies.find(company => company.id === current)?.name || '';
   }
 
 

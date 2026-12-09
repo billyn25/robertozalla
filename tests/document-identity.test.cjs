@@ -70,3 +70,16 @@ test('legacy eligibility needs meaningful form changes, not recovery, formatting
  assert.match(app,/if \(savedLocally\) \{\s+if \(enrollEdited\) cloudSync\.enrollEditedDocument\(state\.currentDocumentId\)/);
  assert.match(app,/state\.savedEditBaseline = documentId \? documentChangeFingerprint\(serializeDocument\(\)\) : null/);
 });
+
+test('toolbar text alternatives and modal PDF overlay protection are available',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ for(const [id,text] of [['newDocumentBtn','Nueva hoja'],['documentsBtn','Mis documentos'],['saveDocumentBtn','Guardar documento']]){
+  const tag=html.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>'))?.[0];
+  assert.ok(tag);assert.ok(tag.includes('aria-label="'+text+'"'));assert.ok(tag.includes('title="'+text+'"'));
+ }
+ assert.match(html,/id="documentSearch"[^>]*aria-label="Buscar por cliente, número, fecha o empresa"/);
+ assert.match(app,/els\.companySelect\.title = nextCompany\?\.name \|\| ''/);
+ assert.match(app,/els\.companySelect\.title = state\.companies\.find\(company => company\.id === current\)\?\.name/);
+ const styles=fs.readFileSync(path.join(__dirname,'..','styles.css'),'utf8');
+ assert.match(styles,/body\.modal-open #mobilePdfFab,\s*body:has\(#parteCloudPanel\[open\]\) #mobilePdfFab\s*\{\s*display: none !important/);
+});

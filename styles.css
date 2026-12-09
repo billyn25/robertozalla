@@ -2869,3 +2869,10 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
   #documentsModal .document-card__actions { grid-template-columns: 1.15fr 1fr 1fr; gap: 6px; }
   #documentsModal .document-card__actions button { min-height: 44px; padding: 0 5px; font-size: 12px; }
 }
+
+
+/* The mobile PDF action belongs to the document, not a dialog covering it. */
+body.modal-open #mobilePdfFab,
+body:has(#parteCloudPanel[open]) #mobilePdfFab {
+  display: none !important;
+}
