@@ -231,6 +231,16 @@
     return { pushed, pulled, deleted, conflicts, metadata: clone(meta) };
   }
 
+  // Acknowledged or imported cloud records are cached copies, not anonymous
+  // local documents. Unknown/private metadata fails closed in the UI.
+  function documentVisible(input, record, viewerId, imported = false) {
+    try {
+      const meta = normalizeMetadata(input);
+      const managed = imported || !!meta.baselines[keyOf('document', record?.id)];
+      return !managed || !!viewerId && meta.ownerId === viewerId;
+    } catch (_) { return false; }
+  }
+
   // A cloud icon means the exact local payload was acknowledged by the cloud.
   // Older excluded documents remain local even after the user signs in.
   async function documentSyncStatus(input, record, hash = digest) {
@@ -244,5 +254,5 @@
     } catch (_) { return 'local'; }
   }
 
-  return { emptyMetadata, normalizeMetadata, bind, enrollEditedDocument, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment, documentSyncStatus };
+  return { emptyMetadata, normalizeMetadata, bind, enrollEditedDocument, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment, documentVisible, documentSyncStatus };
 });

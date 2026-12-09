@@ -232,3 +232,16 @@ test('explicit enrollment never overwrites a shared document with the same numbe
  assert.deepEqual([...server.rows.values()].filter(x=>x.kind==='document').map(x=>x.payload.id),['cloud']);
  assert.equal(a.state.document[0].id,'old');
 });
+
+test('cached cloud documents are visible only to the verified matching viewer, local remains visible',()=>{
+ const remote=doc('cached','old-01'),local=doc('local','old-02'),pending=doc('pending','old-03');
+ const meta={...Core.emptyMetadata(),ownerId:'owner',excludedDocumentIds:['local'],baselines:{'document:cached':{revision:1,hash:'prior',deleted:false}}};
+ assert.equal(Core.documentVisible(meta,local,null),true);
+ assert.equal(Core.documentVisible(meta,pending,null),true);
+ assert.equal(Core.documentVisible(meta,remote,null),false);
+ assert.equal(Core.documentVisible(meta,remote,'other'),false);
+ assert.equal(Core.documentVisible(meta,remote,'owner'),true);
+ assert.equal(Core.documentVisible(meta,pending,null,true),false);
+ assert.equal(Core.documentVisible(meta,pending,'owner',true),true);
+ assert.equal(Core.documentVisible({},remote,'owner'),false);
+});

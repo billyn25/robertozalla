@@ -7,7 +7,7 @@
   const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
   const sdkIntegrity = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
   let vendorPromise;
-  const noop = { notifyChange() {}, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
+  const noop = { notifyChange() {}, canViewDocument() { return null; }, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
 
   function safeConfig() {
     return config.enabled === true && Core && window.crypto?.subtle
@@ -62,8 +62,8 @@
     const conflictBox=$('parteCloudConflicts');
     const loginSubmit=$('parteCloudLoginSubmit'), enrollBtn=$('parteCloudEnroll');
     let mode='login',recovering=String(location.hash||'').includes('type=recovery');
-    let sdk, client, owner=null, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
-    const report = (text,tone=owner?'connected':'signed-out') => {
+    let sdk, client, owner=null, viewerId=null, offlineAccount=null, authGeneration=0, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
+    const report = (text,tone=owner?'connected':offlineAccount?'warning':'signed-out') => {
       stateEl.textContent=text;stateEl.dataset.status=tone;button.dataset.status=tone;button.title=text;
       const label={connected:'Conectada',warning:'Pendiente',syncing:'Sincronizando', 'signed-out':'Sin sesión'}[tone]||'Sin sesión';
       button.setAttribute('aria-label','Nube · '+label);const caption=$('parteCloudButtonText');if(caption)caption.textContent=tone==='connected'?'Nube activa':'Nube';
@@ -213,17 +213,28 @@
       finally{setBusy(false);}
       await run();
     }
+    function setViewer(id) {
+      if (viewerId === id) return;
+      viewerId = id || null;
+      local.onVisibilityChange?.();
+    }
+    function canViewDocument(record) {
+      try { return Core.documentVisible(readMeta().data, record, recovering ? null : viewerId, local.isCloudCached?.(record.id) === true); }
+      catch (_) { return false; }
+    }
     function renderAccount() {
-      login.hidden=!!owner&&!recovering;workspace.hidden=!owner||recovering;
-      $('parteCloudModes').hidden=!!owner||mode==='reset'||recovering;
-      accountEl.textContent=owner?owner.email||'Espacio privado':'';
+      const account=owner||offlineAccount;
+      login.hidden=!!account&&!recovering;workspace.hidden=!account||recovering;
+      $('parteCloudModes').hidden=!!account||mode==='reset'||recovering;
+      accountEl.textContent=account?account.email||'Espacio privado':'';
       if(recovering){report('Introduce tu nueva contraseña.','signed-out');return;}
       let bound;
       try {bound=readMeta().data.ownerId;} catch (_){report('No se puede sincronizar la copia local.','warning');consent.hidden=true;syncBtn.hidden=true;return;}
-      const compatible=owner && (!bound||bound===owner.id);
+      const compatible=account && (!bound||bound===account.id);
       consent.hidden=!compatible||!!bound;
       syncBtn.hidden=!compatible||!bound;
-      if (owner&&!compatible) report('Este navegador está vinculado a otra cuenta.','warning');
+      if (offlineAccount&&!owner&&compatible) report('Sin conexión · copias locales disponibles','warning');
+      else if (owner&&!compatible) report('Este navegador está vinculado a otra cuenta.','warning');
       else if (owner&&!bound) report('Activando guardado automático…','syncing');
       else if (owner) report('Sesión iniciada · sincronización activa');
       else report('Sin sesión','signed-out');
@@ -236,22 +247,33 @@
       });
       client.auth.onAuthStateChange((event,session)=>{
         // Do not await network inside auth callback.
-        if(event==='PASSWORD_RECOVERY'){owner=null;setMode('recovery');renderAccount();if(!panel.open)panel.showModal();}
-        if(event==='SIGNED_OUT'||!session?.user||owner&&owner.id!==session.user.id) {
-          owner=null;backupFingerprint=null;renderAccount();
+        if(event==='PASSWORD_RECOVERY'){authGeneration++;owner=null;offlineAccount=null;setViewer(null);setMode('recovery');renderAccount();if(!panel.open)panel.showModal();}
+        if(event==='SIGNED_OUT'||!session?.user||viewerId&&viewerId!==session.user.id||owner&&owner.id!==session.user.id) {
+          authGeneration++;owner=null;offlineAccount=null;setViewer(null);backupFingerprint=null;renderAccount();
         }
       });
       return client;
     }
     async function verifyOwner(expected) {
       const c=await ensureClient();
+      const generation=authGeneration;
       const {data,error}=await c.auth.getUser();
-      if(error||!data?.user||data.user.is_anonymous) throw Error('PARTE_AUTH_REQUIRED');
+      if(error||!data?.user||data.user.is_anonymous) {
+        if (error && (navigator.onLine===false || error.name==='AuthRetryableFetchError' || Number(error.status)>=500 || error.status===0)) throw Error('PARTE_REMOTE_UNAVAILABLE');
+        throw Error('PARTE_AUTH_REQUIRED');
+      }
       if(expected&&data.user.id!==expected) throw Error('PARTE_AUTH_REQUIRED');
       // RLS alone cannot distinguish an empty allowed workspace from a forbidden account.
       const access=await c.rpc('parte_sync_can_use');
-      if(access.error||access.data!==true) throw Error('PARTE_ACCOUNT_NOT_ALLOWED');
-      owner=data.user;suppressAuto=false;
+      if(access.error) {
+        if(navigator.onLine===false || Number(access.error.status)>=500 || !access.error.code) throw Error('PARTE_REMOTE_UNAVAILABLE');
+        throw Error('PARTE_ACCOUNT_NOT_ALLOWED');
+      }
+      if(access.data!==true) throw Error('PARTE_ACCOUNT_NOT_ALLOWED');
+      if(generation!==authGeneration) throw Error('PARTE_AUTH_REQUIRED');
+      owner=data.user;offlineAccount=null;suppressAuto=false;
+      const bound=readMeta().data.ownerId;
+      setViewer(bound===owner.id ? owner.id : null);
       return owner;
     }
     function remoteAdapter(observeList) {
@@ -329,6 +351,7 @@
       const current=readMeta();
       if(!current.data.ownerId) Core.bind(current.data,owner.id,persistence(current.raw),local.list('document').map(d=>d.id));
       else if(current.data.ownerId!==owner.id)throw Error('PARTE_OWNER_MISMATCH');
+      setViewer(owner.id);
       renderAccount();
     }
     async function run() {
@@ -349,7 +372,7 @@
           'Sincronización al día', decisions().length?'warning':'connected');
       }catch(error){
         lastRemoteStamp=null;
-        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
+        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;offlineAccount=null;setViewer(null);suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
         else report('Sincronización pendiente · guardado local','warning');
       }finally{
         setBusy(false);
@@ -361,8 +384,21 @@
       if(show&&!panel.open)panel.showModal();
       if(busy)return;
       setBusy(true);
-      try {await ensureClient();await client.auth.getSession();if(!recovering){await verifyOwner();await activate();}}
-      catch(_){owner=null;}
+      try {
+        await ensureClient();
+        const result=await client.auth.getSession(), user=result.data?.session?.user;
+        if(!recovering) {
+          const bound=readMeta().data.ownerId;
+          if(!result.error && !navigator.onLine && user && !user.is_anonymous && user.id===bound) {
+            offlineAccount=user;setViewer(user.id);
+          } else {
+            if(!result.error && (!user||user.id!==bound))setViewer(null);
+            await verifyOwner();await activate();
+          }
+        }
+      } catch(error){
+        if(error.message!=='PARTE_REMOTE_UNAVAILABLE'||!viewerId){owner=null;offlineAccount=null;setViewer(null);}
+      }
       finally{setBusy(false);renderAccount();}
       if(owner&&!recovering)await run();
     }
@@ -393,7 +429,7 @@
         await verifyOwner();await activate();renderAccount();setBusy(false);await run();closeAfterLogin();
       }catch(error){
         if(submittedMode!=='reset'&&!recovering&&client)try{await client.auth.signOut({scope:'local'});}catch(_){}
-        owner=null;renderAccount();
+        owner=null;offlineAccount=null;setViewer(null);renderAccount();
         const message=error.message==='PARTE_OWNER_MISMATCH'?'Este navegador pertenece a otra cuenta.':error.message==='PARTE_ACCOUNT_NOT_ALLOWED'?'Correo no autorizado.':submittedMode==='reset'?'No se pudo enviar el enlace. Inténtalo de nuevo.':error.code==='email_not_confirmed'?'Confirma tu correo antes de entrar.':'No se pudo completar el acceso. Revisa tus datos.';
         report(message,'signed-out');
       }finally{input.value='';login.elements.passwordConfirm.value='';setBusy(false);}
@@ -403,7 +439,7 @@
       if(action==='close'){panel.close();return;}
       if(busy)return;
       if(action==='login'||action==='enroll'||action==='reset'){
-        if(recovering&&action==='login'){try{await client?.auth.signOut({scope:'local'});}catch(_){}owner=null;}
+        if(recovering&&action==='login'){try{await client?.auth.signOut({scope:'local'});}catch(_){}owner=null;offlineAccount=null;setViewer(null);}
         setMode(action==='enroll'?'signup':action==='reset'?'reset':'login');report('Sin sesión','signed-out');
       }
       if(action==='show-password'){
@@ -414,8 +450,9 @@
       if(action==='activate'){try{await activate();await run();}catch(_){report('No se activó el guardado. Los datos locales se conservan.','warning');}}
       if(action==='sync')await run();
       if(action==='logout'){
+        if(local.beforeSignOut?.()===false){report('Guarda los cambios o termina el PDF antes de cerrar sesión.','warning');return;}
         setBusy(true);
-        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');owner=null;suppressAuto=true;backupFingerprint=null;setMode('login');conflicts=[];showConflicts();renderAccount();}
+        try{const response=await client?.auth.signOut({scope:'local'});if(response?.error)throw Error('logout');authGeneration++;owner=null;offlineAccount=null;setViewer(null);suppressAuto=true;backupFingerprint=null;setMode('login');conflicts=[];showConflicts();renderAccount();}
         catch(_){report('No se pudo cerrar la sesión.');}finally{setBusy(false);}
       }
     });
@@ -459,6 +496,7 @@
       }
     }
     function beforeDelete(kind,record) {
+      if(kind==='document'&&!canViewDocument(record))return false;
       // Persist the tombstone intent before changing local records; avoid metadata races.
       if(busy){report('Espera a que termine la comprobación de nube antes de eliminar.');return false;}
       try {const current=readMeta();return Core.rememberDeletion(current.data,kind,record,persistence(current.raw));}
@@ -474,11 +512,12 @@
     }else{
       // Check an existing session before displaying any login UI. A valid stored
       // session never opens or briefly flashes the dialog on ordinary startup.
-      open(false).then(()=>{if(!owner&&!panel.open)panel.showModal();}).catch(()=>{});
+      open(false).then(()=>{if(!owner&&!viewerId&&!panel.open)panel.showModal();}).catch(()=>{});
     }
     return {
-      notifyChange,enrollEditedDocument,beforeDelete,
+      notifyChange,canViewDocument,enrollEditedDocument,beforeDelete,
       documentStatus(record) {
+        if(!viewerId || !canViewDocument(record))return Promise.resolve('local');
         try { return Core.documentSyncStatus(readMeta().data, record).then(status =>
           status !== 'local' && conflicts.some(entry => entry.kind === 'document' && entry.id === record.id) ? 'pending' : status); }
         catch (_) { return Promise.resolve('local'); }

@@ -5,9 +5,10 @@ const path=require('node:path');
 const Core=require('../cloud-sync-core.js');
 const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8');
 
-function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash='',localDocuments=[{id:'old-local'}]}={}) {
+function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash='',localDocuments=[{id:'old-local'}],initialMeta=null,online=true,beforeSignOut=()=>true,importedIds=[],accessGate=null}={}) {
   let profile=localCompany&&structuredClone(localCompany), cloud=remoteCompany&&{owner_id:'userAllowed',kind:'company',entity_id:remoteCompany.id,company_id:remoteCompany.id,payload:structuredClone(remoteCompany),revision:1,deleted_at:null};
   const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
+  if(initialMeta)writes.set('parte-digital.cloud-sync.v1',JSON.stringify(initialMeta));
   function element(tag='div') {
     return {tag,type:'',dataset:{},children:[],handlers:{},hidden:false,open:false,value:'',checked:false,textContent:'',
       append(...nodes){this.children.push(...nodes)},remove(){},replaceChildren(){this.children=[]},
@@ -29,10 +30,10 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
   const document={head:element('head'),body:element('body'),getElementById:id=>map.get(id),
     querySelector:selector=>selector==='nav.appbar__actions[aria-label="Acciones del documento"]'?nav:null,
     createElement(tag){const node=element(tag);if(tag==='dialog')map.set('panel',node);return node},addEventListener(){}};
-  let user=initialUser;
+  let user=initialUser, authHandler=null;
   const client={
     auth:{
-      onAuthStateChange(){},
+      onAuthStateChange(callback){authHandler=callback},
       async getSession(){if(sessionGate)await sessionGate;return {data:{session:user?{user}:null}}},
       async getUser(){return user?{data:{user}}:{error:new Error('no session')}},
       async signInWithPassword(){calls.login++;user={id:allowed?'userAllowed':'userDenied',email:'dummy@example.invalid'};return {data:{user}}},
@@ -40,23 +41,23 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
       async signUp(){calls.signup++;return {data:{user:{id:'new-user'},session:null}}},
       async signOut(){user=null;return {data:{}}}
     },
-    async rpc(name,args){if(name==='parte_sync_can_use'){calls.access++;return {data:allowed}}calls.write++;if(!cloud||args.p_expected_revision!==cloud.revision)throw Error('PARTE_VERSION_CONFLICT');cloud={...cloud,payload:structuredClone(args.p_payload),revision:cloud.revision+1};return {data:cloud}},
+    async rpc(name,args){if(name==='parte_sync_can_use'){calls.access++;if(accessGate)await accessGate;return {data:allowed}}calls.write++;if(!cloud||args.p_expected_revision!==cloud.revision)throw Error('PARTE_VERSION_CONFLICT');cloud={...cloud,payload:structuredClone(args.p_payload),revision:cloud.revision+1};return {data:cloud}},
     from(){calls.read++;const builder={select(){return builder},eq(){return builder},order(){return builder},async range(){return {data:cloud?[structuredClone(cloud)]:[]}}};return builder}
   };
   const window={
     PARTE_CLOUD_CONFIG:{enabled:true,registrationEnabled,url:'https://synthetic.supabase.co',publishableKey:'sb_publishable_dummy'},
     ParteCloudCore:Core,crypto:globalThis.crypto,supabase:{createClient:()=>client},addEventListener(){},scrollTo(options){calls.scrolls.push(options)}
   };
-  const local={snapshot:()=>({companies:profile?[profile]:[],documents:structuredClone(localDocuments),counters:{}}),list:kind=>kind==='document'?structuredClone(localDocuments):profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='document'?structuredClone(localDocuments.find(d=>d.id===id)||null):kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
+  const local={beforeSignOut,isCloudCached:id=>importedIds.includes(id),onVisibilityChange(){calls.visibility=(calls.visibility||0)+1},snapshot:()=>({companies:profile?[profile]:[],documents:structuredClone(localDocuments),counters:{}}),list:kind=>kind==='document'?structuredClone(localDocuments):profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='document'?structuredClone(localDocuments.find(d=>d.id===id)||null):kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
   const FakeURL={createObjectURL:()=> 'blob:synthetic',revokeObjectURL:()=>{}};
   new Function('window','document','localStorage','navigator','location','URL','confirm','setTimeout','clearTimeout','setInterval',source)
-    (window,document,storage,{onLine:true},{origin:'https://synthetic.example.invalid',pathname:'/',search:locationSearch,hash:locationHash},
+    (window,document,storage,{onLine:online},{origin:'https://synthetic.example.invalid',pathname:'/',search:locationSearch,hash:locationHash},
       FakeURL,()=>confirmAction,()=>1,()=>{},()=>1);
   const instance=window.ParteCloudUI.mount(local);
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
   const action=async name=>panel.handlers.click({target:{closest:()=>({dataset:{action:name}})}});
   const submit=async()=>login.handlers.submit({preventDefault(){}});
-  return {instance,button,panel,login,action,submit,map,storage,writes,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud};
+  return {instance,button,panel,login,action,submit,map,storage,writes,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud,emitAuth(event,session){user=session?.user||null;authHandler?.(event,session)}};
 }
 
 const ready=()=>new Promise(r=>setImmediate(r));
@@ -188,4 +189,40 @@ test('account dot uses explicit red, green, amber and blue statuses independent 
  for(const [status,color] of [['signed-out','#dc4040'],['connected','#279c56'],['warning','#e5a51c'],['syncing','#3986ef']]){
   assert.ok(css.includes('#cloudSyncBtn[data-status="'+status+'"]::after { background:'+color+'; }'));
  }
+});
+
+test('history hides cached records while login is pending and after deliberate logout, restores matching login',async()=>{
+ let release;const sessionGate=new Promise(r=>{release=r;});
+ const cached={id:'cloud',companyId:'A',fields:{documentNumber:'01'}},local={id:'local',companyId:'A',fields:{documentNumber:'02'}},imported={id:'imported',companyId:'A',fields:{documentNumber:'03'}};
+ const meta={...Core.emptyMetadata(),ownerId:'userAllowed',excludedDocumentIds:['local'],baselines:{'document:cloud':{revision:1,hash:'prior',deleted:false}}};
+ const h=harness({initialMeta:meta,initialUser:{id:'userAllowed',email:'dummy@example.invalid'},sessionGate,localDocuments:[cached,local,imported],importedIds:['imported']});
+ assert.equal(h.instance.canViewDocument(cached),false);assert.equal(h.instance.canViewDocument(imported),false);assert.equal(h.instance.canViewDocument(local),true);
+ await ready();assert.equal(h.instance.canViewDocument(cached),false);
+ release();await ready();assert.equal(h.instance.canViewDocument(cached),true);assert.equal(h.instance.canViewDocument(imported),true);
+ await h.action('logout');assert.equal(h.instance.canViewDocument(cached),false);assert.equal(h.instance.canViewDocument(imported),false);assert.equal(h.instance.canViewDocument(local),true);
+ assert.equal(h.instance.beforeDelete('document',cached),false);
+ h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
+ assert.equal(h.instance.canViewDocument(cached),true);
+ assert.equal(JSON.parse(h.storage.getItem('parte-digital.cloud-sync.v1')).baselines['document:cloud'].revision,1);
+});
+test('matching persisted session offline can view cached records until actual logout; blocking logout preserves visibility',async()=>{
+ const cached={id:'cloud',companyId:'A',fields:{documentNumber:'01'}};
+ const meta={...Core.emptyMetadata(),ownerId:'userAllowed',baselines:{'document:cloud':{revision:1,hash:'prior',deleted:false}}};
+ let canLogout=false;
+ const h=harness({initialMeta:meta,initialUser:{id:'userAllowed',email:'dummy@example.invalid'},localDocuments:[cached],online:false,beforeSignOut:()=>canLogout});
+ await ready();assert.equal(h.instance.canViewDocument(cached),true);
+ assert.equal(h.button.dataset.status,'warning');
+ await h.action('logout');assert.equal(h.instance.canViewDocument(cached),true);
+ canLogout=true;await h.action('logout');assert.equal(h.instance.canViewDocument(cached),false);
+ const wrong=harness({initialMeta:meta,initialUser:{id:'other',email:'dummy@example.invalid'},localDocuments:[cached],online:false,allowed:false});
+ await ready();assert.equal(wrong.instance.canViewDocument(cached),false);
+});
+
+test('stale authorization response after an intervening sign-out does not reveal cached data',async()=>{
+ let release;const accessGate=new Promise(r=>{release=r;});
+ const cached={id:'cloud',companyId:'A',fields:{documentNumber:'01'}};
+ const meta={...Core.emptyMetadata(),ownerId:'userAllowed',baselines:{'document:cloud':{revision:1,hash:'prior',deleted:false}}};
+ const h=harness({initialMeta:meta,initialUser:{id:'userAllowed',email:'dummy@example.invalid'},localDocuments:[cached],accessGate});
+ await ready();assert.equal(h.calls.access,1);assert.equal(h.instance.canViewDocument(cached),false);
+ h.emitAuth('SIGNED_OUT',null);release();await ready();assert.equal(h.instance.canViewDocument(cached),false);
 });

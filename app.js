@@ -10,14 +10,18 @@
   };
 
   const PDF_RETURN_RECOVERY = 'parte-digital.pdf-return-recovery.v1';
+  const PRIVATE_CLOUD_DRAFTS = 'parte-digital.private-cloud-drafts.v1';
+  const CLOUD_CACHED_IDS = 'parte-digital.cloud-cached-ids.v1';
+  const CLOUD_METADATA = 'parte-digital.cloud-sync.v1';
   const pdfModal = document.getElementById('pdfModal');
   const pdfLink = document.getElementById('pdfOpenLink');
   const pdfShare = document.getElementById('pdfShare');
   const pdfDownload = document.getElementById('pdfDownload');
   let pdfFile = null;
   let pdfUrl = '';
+  let pdfSourceId = null;
   let recoverPdfDraft = false;
-  let cloudSync = { notifyChange() {}, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
+  let cloudSync = { notifyChange() {}, canViewDocument() { return null; }, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
   function notifyCloudChange() { cloudSync.notifyChange(); }
   function canDeleteInCloud(kind, record) {
     if (cloudSync.beforeDelete(kind, record)) return true;
@@ -204,6 +208,9 @@
     documentSearch: document.getElementById('documentSearch'),
     documentsList: document.getElementById('documentsList'),
     documentsCount: document.getElementById('documentsCount'),
+    documentsFolderNav: document.getElementById('documentsFolderNav'),
+    documentsFolderName: document.getElementById('documentsFolderName'),
+    documentsFolderBack: document.getElementById('documentsFolderBack'),
     toastRegion: document.getElementById('toastRegion')
   };
 
@@ -213,6 +220,8 @@
     documents: loadJSON(STORAGE.documents, []),
     counters: loadJSON(STORAGE.counters, {}),
     currentDocumentId: null,
+    documentFolderId: null,
+    privateCloudDrafts: loadJSON(PRIVATE_CLOUD_DRAFTS, []),
     subtotalMode: 'combined',
     grandTotalMode: 'auto',
     editingCompanyId: null,
@@ -284,6 +293,7 @@
     }
 
     beginAt(point) {
+      this.loadGeneration=(this.loadGeneration||0)+1;
       this.drawing = true;
       this.lastPoint = point;
       this.ctx.beginPath();
@@ -368,6 +378,7 @@
     }
 
     clear(notify = true) {
+      this.loadGeneration=(this.loadGeneration||0)+1;
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.configure();
       this.empty = true;
@@ -379,8 +390,10 @@
     load(dataUrl) {
       this.clear(false);
       if (!dataUrl) return;
+      const generation=this.loadGeneration;
       const image = new Image();
       image.onload = () => {
+        if(generation!==this.loadGeneration)return;
         this.ctx.drawImage(image, 0, 0, this.canvas.width, this.canvas.height);
         this.empty = false;
       };
@@ -443,6 +456,88 @@
     if (recoverPdfDraft) savePdfReturnRecovery();
   });
 
+  function cloudCacheIds() {
+    const ids = JSON.parse(localStorage.getItem(CLOUD_CACHED_IDS) || '[]');
+    if (!Array.isArray(ids)) throw Error('PARTE_INVALID_CACHE');
+    return ids;
+  }
+  function isCloudCached(id) {
+    try { return cloudCacheIds().includes(id); } catch (_) { return true; }
+  }
+  function markCloudCached(id) {
+    const ids = cloudCacheIds();
+    if (!ids.includes(id)) localStorage.setItem(CLOUD_CACHED_IDS, JSON.stringify([...ids,id]));
+  }
+  function canViewWithoutSession(record) {
+    try {
+      const Core = window.ParteCloudCore;
+      if (!Core) return !isCloudCached(record.id) && !localStorage.getItem(CLOUD_METADATA);
+      const metadata = JSON.parse(localStorage.getItem(CLOUD_METADATA) || 'null');
+      return Core.documentVisible(metadata, record, null, isCloudCached(record.id));
+    } catch (_) { return false; }
+  }
+  function canViewDocumentRecord(record) {
+    if (!record) return false;
+    const result = cloudSync.canViewDocument?.(record);
+    return typeof result === 'boolean' ? result : canViewWithoutSession(record);
+  }
+  function currentDocumentAccessible(id = state.currentDocumentId) {
+    if (!id) return true;
+    const record = state.documents.find(item => item.id === id);
+    return !record || canViewDocumentRecord(record);
+  }
+  function privateCloudDrafts() {
+    if (!Array.isArray(state.privateCloudDrafts)) state.privateCloudDrafts = [];
+    return state.privateCloudDrafts;
+  }
+  function suspendPrivateCloudDraft(payload) {
+    if (!payload?.currentDocumentId || !payload.data?.fields) return;
+    state.privateCloudDrafts = privateCloudDrafts().filter(item => item.currentDocumentId !== payload.currentDocumentId);
+    state.privateCloudDrafts.push(payload);
+    if (!saveJSON(PRIVATE_CLOUD_DRAFTS,state.privateCloudDrafts)) {
+      showToast('Borrador privado conservado en esta pestaña. No cierres la página.','error');
+    }
+  }
+  function restorePrivateCloudDraft(documentId) {
+    const record=state.documents.find(item=>item.id===documentId);
+    const payload=privateCloudDrafts().find(item=>item.currentDocumentId===documentId);
+    if (!payload || !canViewDocumentRecord(record)) return false;
+    hydrateDocument(payload.data, documentId);
+    state.dirty = Boolean(payload.dirty);
+    if (state.dirty) {
+      state.savedEditBaseline = payload.baseline ?? documentChangeFingerprint(record);
+      state.signatureEdited = Boolean(payload.signatureEdited);
+    }
+    state.privateCloudDrafts = privateCloudDrafts().filter(item=>item.currentDocumentId!==documentId);
+    saveJSON(PRIVATE_CLOUD_DRAFTS,state.privateCloudDrafts);
+    saveDraftNow();updateDraftStatus();
+    return true;
+  }
+  function clearPrivatePdfOutput() {
+    if(pdfUrl)URL.revokeObjectURL(pdfUrl);
+    pdfUrl='';pdfFile=null;pdfSourceId=null;pdfLink.removeAttribute('href');pdfDownload.removeAttribute('href');
+    if(pdfModal.classList.contains('is-open'))closeModal(pdfModal);
+  }
+  function refreshDocumentVisibility() {
+    if(pdfSourceId && !currentDocumentAccessible(pdfSourceId))clearPrivatePdfOutput();
+    const active=state.documents.find(item=>item.id===state.currentDocumentId);
+    if (active && !canViewDocumentRecord(active)) {
+      if (state.dirty) {
+        const data=serializeDocument();
+        if (active.signatures && !state.signatureEdited) data.signatures=structuredClone(active.signatures);
+        suspendPrivateCloudDraft({currentDocumentId:active.id,data,dirty:true,baseline:state.savedEditBaseline,signatureEdited:state.signatureEdited});
+      }
+      recoverPdfDraft=false;clearPdfReturnRecovery();
+      clearPrivatePdfOutput();
+      hydrateDocument(makeBlankDocument(state.activeCompanyId),null);
+      saveDraftNow();
+    } else if (!state.currentDocumentId&&!state.dirty) {
+      const available=privateCloudDrafts().find(item=>canViewDocumentRecord(state.documents.find(record=>record.id===item.currentDocumentId)));
+      if(available)restorePrivateCloudDraft(available.currentDocumentId);
+    }
+    if(els.documentsModal.classList.contains('is-open'))renderDocumentsList();
+  }
+
   function init() {
     state.signatures.clientSignature = new SignaturePad(
       document.getElementById('clientSignature'),
@@ -460,7 +555,11 @@
     renderCompanySelect();
 
     const pdfRecovery = consumePdfReturnRecovery();
-    if (pdfRecovery) {
+    if (pdfRecovery && !currentDocumentAccessible(pdfRecovery.currentDocumentId)) {
+      const original=state.documents.find(item=>item.id===pdfRecovery.currentDocumentId);
+      suspendPrivateCloudDraft({...pdfRecovery,baseline:documentChangeFingerprint(original),signatureEdited:JSON.stringify(original?.signatures||{})!==JSON.stringify(pdfRecovery.data?.signatures||{})});
+      hydrateDocument(makeBlankDocument(state.activeCompanyId),null);
+    } else if (pdfRecovery) {
       recoverPdfDraft = true;
       hydrateDocument(pdfRecovery.data, pdfRecovery.currentDocumentId || null);
       state.dirty = Boolean(pdfRecovery.dirty);
@@ -673,10 +772,14 @@
     els.saveDocumentBtn.addEventListener('click', saveCurrentDocument);
     els.documentsBtn.addEventListener('click', () => {
       els.documentSearch.value = '';
+      state.documentFolderId = null;
       renderDocumentsList();
       openModal(els.documentsModal);
     });
     els.documentSearch.addEventListener('input', renderDocumentsList);
+    els.documentsFolderBack.addEventListener('click',()=>{
+      state.documentFolderId=null;els.documentSearch.value='';renderDocumentsList();
+    });
     els.documentsList.addEventListener('click', handleDocumentListAction);
 
     els.pdfBtn.addEventListener('click', exportPdf);
@@ -1586,6 +1689,7 @@
   }
 
   function saveCurrentDocument() {
+    if (!currentDocumentAccessible()) { showToast('Inicia sesión para abrir este documento.','error');return; }
     if (!validateNumericFields(true)) return;
     formatAllMoneyFields();
     calculateTotals();
@@ -1666,9 +1770,29 @@
       : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h12a4.5 4.5 0 0 0 .5-9 6.3 6.3 0 0 0-12.3-.5A4.8 4.8 0 0 0 6 18Z"/>' + (stateName === 'pending' ? '<circle cx="18" cy="19" r="2" class="document-storage-dot"/>' : '') + '</svg>';
   }
 
+  function groupVisibleDocuments(records, canView, labelFor) {
+    const groups = new Map();
+    for (const record of records.filter(canView)) {
+      const id=record.companyId || '';
+      if(!groups.has(id))groups.set(id,{id,name:labelFor(record),documents:[]});
+      groups.get(id).documents.push(record);
+    }
+    return [...groups.values()].map(group=>({...group,documents:group.documents.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))}))
+      .sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
+  }
+
   function renderDocumentsList() {
     const query = normalizeSearch(els.documentSearch.value);
-    const filtered = state.documents.filter(documentData => {
+    const companyNameFor = record => originalIssuer(record)?.name || state.companies.find(c=>c.id===record.companyId)?.name || 'Empresa eliminada';
+    const groups=groupVisibleDocuments(state.documents,canViewDocumentRecord,companyNameFor);
+    const visible=groups.flatMap(group=>group.documents);
+    const activeGroup=groups.find(group=>group.id===state.documentFolderId);
+    if(!activeGroup)state.documentFolderId=null;
+    const folderView=!query&&!activeGroup;
+    els.documentsFolderNav.hidden=!activeGroup||!!query;
+    els.documentsFolderName.textContent=activeGroup?.name||'';
+    els.documentsList.classList.toggle('is-folders',folderView);
+    const filtered = (query?visible:activeGroup?.documents||visible).filter(documentData => {
       const company = originalIssuer(documentData) || state.companies.find(item => item.id === documentData.companyId);
       const fields = documentData.fields || {};
       const searchable = [
@@ -1685,8 +1809,23 @@
       return normalizeSearch(searchable).includes(query);
     });
 
-    els.documentsCount.textContent = `${filtered.length} de ${state.documents.length}`;
+    filtered.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+    els.documentsCount.textContent = folderView ? `${visible.length} ${visible.length===1?'documento':'documentos'}` : `${filtered.length} de ${visible.length}`;
     els.documentsList.replaceChildren();
+
+    if (folderView && groups.length) {
+      for(const group of groups){
+        const tile=document.createElement('button');tile.type='button';tile.className='document-folder';tile.dataset.docFolder=group.id;
+        const icon=document.createElement('span');icon.className='document-folder__icon';
+        icon.innerHTML='<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3Z M3 7V5h7l2 2h7v2"/></svg>';
+        const info=document.createElement('span');info.className='document-folder__info';
+        const label=document.createElement('strong');label.textContent=group.name;
+        const count=document.createElement('span');count.textContent=`${group.documents.length} ${group.documents.length===1?'documento':'documentos'}`;
+        const arrow=document.createElement('span');arrow.className='document-folder__arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
+        info.append(label,count);tile.append(icon,info,arrow);els.documentsList.appendChild(tile);
+      }
+      return;
+    }
 
     if (!filtered.length) {
       const empty = document.createElement('div');
@@ -1748,19 +1887,27 @@
   }
 
   function handleDocumentListAction(event) {
+    const folder=event.target.closest('[data-doc-folder]');
+    if(folder){
+      const id=folder.dataset.docFolder;
+      if(state.documents.some(record=>(record.companyId||'')===id&&canViewDocumentRecord(record))){
+        state.documentFolderId=id;els.documentSearch.value='';renderDocumentsList();
+      }
+      return;
+    }
     const button = event.target.closest('[data-doc-action]');
     const card = event.target.closest('[data-document-id]');
     if (!button || !card) return;
     const id = card.dataset.documentId;
     const documentData = state.documents.find(item => item.id === id);
-    if (!documentData) return;
+    if (!documentData || !canViewDocumentRecord(documentData)) {renderDocumentsList();return;}
 
     if (button.dataset.docAction === 'open') {
       if (!state.companies.some(company => company.id === documentData.companyId)) {
         showToast('La empresa de este documento fue eliminada. Crea de nuevo esa empresa antes de recuperarlo.', 'error');
         return;
       }
-      hydrateDocument(documentData, documentData.id);
+      if(!restorePrivateCloudDraft(documentData.id))hydrateDocument(documentData, documentData.id);
       closeModal(els.documentsModal);
       saveDraftNow();
       requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'smooth' }));
@@ -1839,6 +1986,7 @@
   }
 
   async function exportPdf() {
+    if (!currentDocumentAccessible()) { showToast('Inicia sesión para exportar este documento.','error');return; }
     if (state.exportingPdf) return;
     const savedVersion = state.currentDocumentId && !state.dirty
       ? state.documents.find(item => item.id === state.currentDocumentId && item.companyId === state.activeCompanyId) : null;
@@ -1881,6 +2029,7 @@
       }
       const company = getDocumentCompany();
       await buildVectorPdf(doc, data, company);
+      if (!currentDocumentAccessible(identitySnapshot.currentDocumentId)) throw Error('La sesión ha terminado. Inicia sesión para exportar este documento.');
       const filename = [data.fields.documentType || 'documento', company?.name || 'empresa', data.fields.documentNumber ? `n-${data.fields.documentNumber}` : '', data.fields.documentDate || new Date().toISOString().slice(0,10)].filter(Boolean).map(slugify).join('_') + '.pdf';
       recoverPdfDraft = true;
       savePdfReturnRecovery();
@@ -1896,6 +2045,7 @@
         pdfDownload.href = nextUrl;
         if (pdfUrl) URL.revokeObjectURL(pdfUrl);
         pdfUrl = nextUrl;
+        pdfSourceId=identitySnapshot.currentDocumentId;
         pdfLink.href = pdfUrl;
         openModal(pdfModal);
       } else {
@@ -1908,10 +2058,12 @@
      } finally {
       // iOS can fire input/change while returning from the native PDF/download view.
       // Restore the document identity explicitly so PDF generation is side-effect free.
-      if (numberField) numberField.value = identitySnapshot.number;
-      if (dateField) dateField.value = identitySnapshot.date;
-      state.currentDocumentId = identitySnapshot.currentDocumentId;
-      state.dirty = identitySnapshot.dirty;
+      if (currentDocumentAccessible(identitySnapshot.currentDocumentId)) {
+        if (numberField) numberField.value = identitySnapshot.number;
+        if (dateField) dateField.value = identitySnapshot.date;
+        state.currentDocumentId = identitySnapshot.currentDocumentId;
+        state.dirty = identitySnapshot.dirty;
+      }
       state.exportingPdf = false;
       clearTimeout(state.draftTimer);
       state.draftTimer = null;
@@ -2676,6 +2828,9 @@ async function vConsentSignatures(doc,y,f,sigs){
           if (index >= 0) records[index] = structuredClone(payload);
           else records.push(structuredClone(payload));
           if (kind === 'document') records.sort((a,b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+          // Record imported provenance before the cache write; even a lost cloud acknowledgement
+          // must not expose the imported record in a signed-out history.
+          if (kind === 'document') markCloudCached(id);
           // Confirm durable write before altering in-memory state; no RAM fallback for cloud imports.
           localStorage.setItem(STORAGE[type], JSON.stringify(records));
           state[type] = records;
@@ -2707,9 +2862,17 @@ async function vConsentSignatures(doc,y,f,sigs){
           state.counters = counters;
         } catch (_) { /* The server still refuses duplicate numbers. Do not block offline edits. */ }
       },
-      onSyncStatusChange() {
-        if (els.documentsModal.classList.contains('is-open')) renderDocumentsList();
+      isCloudCached,
+      onVisibilityChange: refreshDocumentVisibility,
+      beforeSignOut() {
+        const active=state.documents.find(item=>item.id===state.currentDocumentId);
+        if(state.exportingPdf || active && state.dirty && !canViewWithoutSession(active)) {
+          showToast(state.exportingPdf?'Espera a que termine el PDF.':'Guarda los cambios del documento antes de cerrar sesión.','error');
+          return false;
+        }
+        return true;
       },
+      onSyncStatusChange: refreshDocumentVisibility,
       snapshot() {
         return {
           format: 'parte-digital-local-backup-v1', exportedAt: new Date().toISOString(),
