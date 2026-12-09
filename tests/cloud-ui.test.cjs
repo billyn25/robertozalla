@@ -152,7 +152,7 @@ test('ordinary signed-out startup shows login only after session check; recovery
 });
 test('cloud stylesheet loads before body and closed dialog has immediate hide rule',()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=7">/);
+ assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=8">/);
  assert.match(html.slice(0,html.indexOf('<body>')),/#parteCloudPanel:not\(\[open\]\)\{display:none!important\}/);
  assert.doesNotMatch(source,/stylesheet=document\.createElement\('link'\)/);
 });
@@ -181,4 +181,11 @@ test('legacy enrollment needs an approved signed-in account and affects one save
  const denied=harness({allowed:false,localDocuments:docs});await ready();
  denied.login.elements.email.value='dummy@example.invalid';denied.login.elements.password.value='eight888';await denied.submit();
  assert.equal(denied.instance.enrollEditedDocument('oldA'),false);
+});
+
+test('account dot uses explicit red, green, amber and blue statuses independent of button text color',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'..','cloud-sync.css'),'utf8');
+ for(const [status,color] of [['signed-out','#dc4040'],['connected','#279c56'],['warning','#e5a51c'],['syncing','#3986ef']]){
+  assert.ok(css.includes('#cloudSyncBtn[data-status="'+status+'"]::after { background:'+color+'; }'));
+ }
 });
