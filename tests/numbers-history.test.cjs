@@ -92,7 +92,7 @@ test('unchanged saved PDF uses persisted amounts and issuer rather than live for
  const window={jspdf:{jsPDF:class{autoTable(){} save(){}}},matchMedia:()=>({matches:false})},navigator={userAgent:'desktop',platform:'',maxTouchPoints:0};
  let exported,formatted=false;const validateNumericFields=()=>{throw Error('saved data unexpectedly revalidated')},formatAllMoneyFields=()=>{formatted=true},calculateTotals=()=>{formatted=true},
  serializeDocument=()=>({companyId:'A',fields:{subtotalAmount:'999,99'}}),slugify=s=>s,showToast=()=>{},savePdfReturnRecovery=()=>{},saveJSON=()=>{},updateDraftStatus=()=>{},STORAGE={};
- let recoverPdfDraft=false;const buildVectorPdf=async(doc,data,company)=>{exported={data,company}};
+ let recoverPdfDraft=false,historyPdfInProgress=false;const currentDocumentAccessible=()=>true;const buildVectorPdf=async(doc,data,company)=>{exported={data,company}};
  return (async()=>{await exportPdf();return{exported,formatted,stored}})();
  `)();
  assert.equal(result.exported.company.name,'Original issuer');

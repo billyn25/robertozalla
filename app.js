@@ -20,6 +20,7 @@
   let pdfFile = null;
   let pdfUrl = '';
   let pdfSourceId = null;
+  let historyPdfInProgress = false;
   let recoverPdfDraft = false;
   let cloudSync = { notifyChange() {}, canViewDocument() { return null; }, enrollEditedDocument() { return false; }, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
   function notifyCloudChange() { cloudSync.notifyChange(); }
@@ -1912,6 +1913,7 @@
       actions.className = 'document-card__actions';
       actions.innerHTML = `
         <button type="button" data-doc-action="open">Recuperar</button>
+        <button type="button" data-doc-action="pdf" aria-label="Generar PDF guardado" title="Generar PDF guardado"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg>PDF</button>
         <button type="button" data-doc-action="duplicate">Duplicar</button>
         <button type="button" class="delete-doc" data-doc-action="delete">Eliminar</button>
       `;
@@ -1935,6 +1937,11 @@
     const id = card.dataset.documentId;
     const documentData = state.documents.find(item => item.id === id);
     if (!documentData || !canViewDocumentRecord(documentData)) {renderDocumentsList();return;}
+
+    if (button.dataset.docAction === 'pdf') {
+      void exportSavedDocumentPdf(id, button);
+      return;
+    }
 
     if (button.dataset.docAction === 'open') {
       if (!state.companies.some(company => company.id === documentData.companyId)) {
@@ -2019,9 +2026,70 @@
     }
   }
 
+  // History export is deliberately independent of the live editor and its draft/identity.
+  async function exportSavedDocumentPdf(id, button) {
+    if (historyPdfInProgress || state.exportingPdf) return;
+    const record = state.documents.find(item => item.id === id);
+    if (!record || !canViewDocumentRecord(record)) {
+      showToast('No se puede abrir este documento.', 'error');
+      return;
+    }
+    const data = structuredClone(record);
+    const snapshot = originalIssuer(data);
+    const company = snapshot || state.companies.find(item => item.id === data.companyId);
+    if (!company) {
+      showToast('No se puede generar el PDF: falta la empresa original.', 'error');
+      return;
+    }
+    if (!snapshot) {
+      data.fields._legacyVatAmount = parseLegacyNumber(data.fields.subtotalAmount) * parseLegacyNumber(data.fields.vatPercent) / 100;
+    }
+    historyPdfInProgress = true;
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    try {
+      if (!window.jspdf?.jsPDF) throw Error('No se cargó jsPDF');
+      const doc = new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+      if (typeof doc.autoTable !== 'function') throw Error('No se cargó AutoTable');
+      await buildVectorPdf(doc,data,structuredClone(company));
+      const latest = state.documents.find(item => item.id === id);
+      if (!latest || !canViewDocumentRecord(latest)) throw Error('El documento ya no está disponible.');
+      const filename = [data.fields.documentType || 'documento',company.name || 'empresa',
+        data.fields.documentNumber ? 'n-'+data.fields.documentNumber : '',data.fields.documentDate || new Date().toISOString().slice(0,10)]
+        .filter(Boolean).map(slugify).join('_')+'.pdf';
+      const isAppleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isAppleTouch || window.matchMedia('(max-width: 760px)').matches) {
+        const blob = doc.output('blob');
+        const nextUrl = URL.createObjectURL(blob);
+        pdfFile = typeof File === 'function' ? new File([blob],filename,{type:'application/pdf'}) : null;
+        pdfShare.hidden = !(pdfFile && navigator.share && navigator.canShare?.({files:[pdfFile]}));
+        document.getElementById('pdfDocumentLabel').textContent = [data.fields.documentType,data.fields.documentNumber].filter(Boolean).join(' · ');
+        pdfDownload.download = filename;
+        pdfDownload.href = nextUrl;
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+        pdfUrl = nextUrl;
+        pdfSourceId = id;
+        pdfLink.href = pdfUrl;
+        closeModal(els.documentsModal);
+        openModal(pdfModal);
+      } else {
+        doc.save(filename);
+        showToast('PDF generado correctamente.');
+      }
+    } catch(error) {
+      console.error(error);
+      showToast('No se pudo generar el PDF: '+(error?.message || 'inténtalo de nuevo'), 'error');
+    } finally {
+      historyPdfInProgress = false;
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  }
+
   async function exportPdf() {
     if (!currentDocumentAccessible()) { showToast('Inicia sesión para exportar este documento.','error');return; }
-    if (state.exportingPdf) return;
+    if (state.exportingPdf || historyPdfInProgress) return;
     const savedVersion = state.currentDocumentId && !state.dirty
       ? state.documents.find(item => item.id === state.currentDocumentId && item.companyId === state.activeCompanyId) : null;
     // An unchanged saved document is re-exported exactly as saved, not recalculated

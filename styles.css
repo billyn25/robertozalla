@@ -2827,16 +2827,21 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
   grid-column: 1 / -1; color: #758279; font-size: 11px;
 }
 #documentsModal .document-card__actions {
-  display: grid; grid-template-columns: repeat(3, minmax(0,auto)); gap: 7px;
+  display: grid; grid-template-columns: repeat(4, minmax(0,auto)); gap: 6px;
   margin: 0;
 }
 #documentsModal .document-card__actions button {
-  min-height: 42px; padding: 0 12px; border-radius: 9px;
+  min-height: 42px; padding: 0 9px; border-radius: 9px;
   font-size: 12px; white-space: nowrap;
 }
 #documentsModal .document-card__actions [data-doc-action="open"] {
   color: #fff; background: #306848; border-color: #306848;
 }
+#documentsModal .document-card__actions [data-doc-action="pdf"] {
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  color:#306848; background:#edf5ef; border-color:#bfd3c5;
+}
+#documentsModal .document-card__actions [data-doc-action="pdf"]:hover { background:#e1efe5; }
 #documentsModal .document-card__actions [data-doc-action="open"]:hover { background: #255339; }
 #documentsModal .document-card__actions [data-doc-action="duplicate"]:hover { background: #eef4f0; }
 #documentsModal .document-card__actions .delete-doc:hover { background: #fbe8e8; border-color: #dbb0b0; }
@@ -2866,7 +2871,7 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
   #documentsModal .document-card__meta > .document-card__meta-company,
   #documentsModal .document-card__meta > .document-card__meta-modified { grid-column: 1 / -1; }
   #documentsModal .document-card__meta > .document-card__meta-amount { justify-self: end; }
-  #documentsModal .document-card__actions { grid-template-columns: 1.15fr 1fr 1fr; gap: 6px; }
+  #documentsModal .document-card__actions { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; }
   #documentsModal .document-card__actions button { min-height: 44px; padding: 0 5px; font-size: 12px; }
 }
 
@@ -2951,3 +2956,7 @@ body:has(#parteCloudPanel[open]) #mobilePdfFab {
 body.modal-open .mobile-document-actions,
 body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!important;}
 @media print {.mobile-document-actions {display:none!important;}}
+
+@media screen and (max-width: 390px) {
+  #documentsModal .document-card__actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+}
