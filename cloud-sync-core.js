@@ -121,7 +121,15 @@
       if (kind === 'document' && meta.excludedDocumentIds?.includes(id) && !base && !row) return;
       const companyId = record ? companyOf(kind, record) : row?.company_id || pendingDelete?.companyId;
       if (deletionsOnly !== (kind === 'company' && !record && !!pendingDelete)) return;
-      if (kind === 'document' && blockedCompanies.has(companyId)) return report(kind, id, companyId, 'COMPANY_CONFLICT');
+      // A saved cloud document with its own issuer snapshot can be copied without
+      // deciding which mutable company profile wins. Writes and existing edits stay blocked.
+      const companyBlocked = kind === 'document' && blockedCompanies.has(companyId);
+      const snapshot = row?.payload?.issuerSnapshot;
+      const safeIndependentPull = !record && !base && !pendingDelete && row && !row.deleted_at &&
+        local.get('company', companyId) && snapshot && typeof snapshot === 'object' &&
+        snapshot.id === companyId && typeof snapshot.name === 'string' && snapshot.name.trim();
+      const sameIndependent = record && row && !row.deleted_at && canonical(record) === canonical(row.payload);
+      if (companyBlocked && !safeIndependentPull && !sameIndependent) return report(kind, id, companyId, 'COMPANY_CONFLICT');
       if (duplicateIds.has(key)) return report(kind, id, companyId, 'LOCAL_ID_COLLISION');
       if (record && !valid(kind, record)) return report(kind, id, companyId, 'INVALID_LOCAL');
       if (kind === 'document' && duplicates.has(id)) return report(kind, id, companyId, 'LOCAL_NUMBER_COLLISION');
@@ -178,10 +186,10 @@
         }
         if (!base || base.deleted) return report(kind, id, companyId, 'INITIAL_CONFLICT');
         const localChanged = base.hash !== localHash;
-        const remoteChanged = base.hash !== remoteHash || Number(row.revision) !== base.revision;
+        const remoteChanged = base.hash !== remoteHash;
         if (localChanged && remoteChanged) return report(kind, id, companyId, 'VERSION_CONFLICT');
         if (localChanged) {
-          await put(kind, record, base.revision, false); pushed++; return;
+          await put(kind, record, Number(row.revision), false); pushed++; return;
         }
         if (remoteChanged) {
           if (kind === 'document' && numberOf(row.payload) && local.list('document').some(d =>

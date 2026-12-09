@@ -79,3 +79,14 @@
 #parteCloudPanel .parte-cloud-actions button { min-height:44px; }
 #parteCloudPanel button:focus-visible { outline:3px solid #80a791; outline-offset:2px; }
 @media (max-width:480px) { #parteCloudPanel { padding:18px; border-radius:18px; } #parteCloudPanel .parte-cloud-heading { margin-bottom:16px; } }
+
+/* Compare only differences; both versions remain readable on narrow phones. */
+.parte-cloud-diff { display:grid; gap:8px; }
+.parte-cloud-diff section { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; padding:9px; border:1px solid #e0e9e3; border-radius:10px; }
+.parte-cloud-diff section > strong { grid-column:1/-1; font-size:13px; }
+#parteCloudPanel .parte-cloud-diff p { display:grid; align-content:start; gap:4px; margin:0; padding:8px; background:#f2f5f3; border-radius:7px; font-size:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#parteCloudPanel .parte-cloud-diff p b { font-size:11px; color:#4d6656; }
+.parte-cloud-choice { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:12px; }
+.parte-cloud-choice button { min-height:44px; }
+.parte-cloud-choice button:last-child { grid-column:1/-1; }
+body:has(#documentsModal.is-open) #mobilePdfFab { display:none!important; }

@@ -192,3 +192,19 @@ test('new-only activation preserves old local records and synchronizes new recor
  assert.deepEqual(b.state.document.map(x=>x.id),['fresh']);
  assert.equal(a.state.document.length,2);
 });
+
+test('new cloud documents with issuer snapshot pull during independent company conflict',async()=>{
+ const server=createServer(),a=device('owner',[company('Cloud company')],[{...doc('one','new-01'),issuerSnapshot:{id:'A',name:'Cloud company'}},{...doc('two','new-02'),issuerSnapshot:{id:'A',name:'Cloud company'}}]);
+ a.bind();await a.sync(server.adapter('owner'));const b=device('owner',[company('Local company')]);b.bind();
+ const result=await b.sync(server.adapter('owner'));assert.equal(result.pulled,2);assert.deepEqual(result.conflicts.map(x=>x.reason),['INITIAL_CONFLICT']);assert.deepEqual(b.state.document,a.state.document);assert.equal(b.state.company[0].name,'Local company');
+ const again=await b.sync(server.adapter('owner'));assert.deepEqual(again.conflicts.map(x=>x.reason),['INITIAL_CONFLICT']);
+});
+test('cloud revision-only change is not a competing payload edit',async()=>{
+ const server=createServer(),a=device('owner');a.bind();await a.sync(server.adapter('owner'));
+ [...server.rows.values()][0].revision++;a.state.company[0].name='Local edit';
+ const result=await a.sync(server.adapter('owner'));assert.equal(result.pushed,1);assert.equal(result.conflicts.length,0);assert.equal([...server.rows.values()][0].payload.name,'Local edit');
+});
+test('snapshot without matching issuer ID stays blocked',async()=>{
+ const server=createServer(),a=device('owner',[company('Cloud company')],[{...doc('one','new-01'),issuerSnapshot:{id:'OTHER',name:'Cloud company'}}]);a.bind();await a.sync(server.adapter('owner'));
+ const b=device('owner',[company('Local company')]);b.bind();const result=await b.sync(server.adapter('owner'));assert.equal(result.pulled,0);assert.equal(b.state.document.length,0);assert.deepEqual(result.conflicts.map(x=>x.reason),['INITIAL_CONFLICT','COMPANY_CONFLICT']);
+});

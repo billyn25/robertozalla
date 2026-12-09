@@ -48,7 +48,7 @@
     if (!host || !appbar || !pdfButton) return noop;
     host.insertBefore(button,pdfButton);
     appbar.classList.add('has-cloud-sync');
-    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=5';
+    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=6';
     document.head.append(stylesheet);
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
     panel.innerHTML='<header class="parte-cloud-heading"><div class="parte-cloud-brand"><span class="parte-cloud-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg></span><div><span class="parte-cloud-eyebrow">PARTE DIGITAL</span><h2 id="parteCloudTitle">Tu cuenta</h2></div></div><button type="button" data-action="close" aria-label="Cerrar">×</button></header>'
@@ -104,32 +104,116 @@
       };
     }
     const reasonText = {
-      INITIAL_CONFLICT:'Versiones diferentes en el primer enlace',
-      VERSION_CONFLICT:'Se editaron dos versiones', NUMBER_CONFLICT:'Número ya utilizado',
+      INITIAL_CONFLICT:'Hay dos copias distintas',
+      VERSION_CONFLICT:'Hay cambios en ambas copias', NUMBER_CONFLICT:'Número ya utilizado',
       LOCAL_NUMBER_COLLISION:'Número repetido en documentos históricos', LOCAL_ID_COLLISION:'Identificador repetido en documentos históricos',
       REMOTE_DELETED:'Retirado en otro dispositivo', LOCAL_CHANGED_OR_OPEN:'Cierra o recupera la hoja antes de sincronizar',
       COMPANY_CONFLICT:'Revisa antes la empresa', COMPANY_REQUIRED:'Falta la empresa',
       LOCAL_MISSING:'Documento local ausente', REMOTE_MISSING:'Registro de nube ausente',
       DELETE_CONFLICT:'La versión cambió antes de eliminar'
     };
+    const reviewable = entry => ['INITIAL_CONFLICT','VERSION_CONFLICT','LOCAL_MISSING'].includes(entry.reason);
+    let reviewing=null;
+    function decisions() { return conflicts.filter(entry=>entry.reason!=='COMPANY_CONFLICT'); }
     function showConflicts() {
-      conflictBox.replaceChildren();
-      if (!conflicts.length) return;
-      const heading=document.createElement('h3');heading.textContent='Pendientes de revisar ('+conflicts.length+')';conflictBox.append(heading);
-      const description=document.createElement('p');description.textContent='Los registros con diferencias no se han sobrescrito. Puedes revisar la copia local y volver a sincronizar.';conflictBox.append(description);
+      conflictBox.replaceChildren(); reviewing=null;
+      const entries=decisions();
+      if (!entries.length) return;
+      const heading=document.createElement('h3');heading.textContent='Revisar ('+entries.length+')';conflictBox.append(heading);
+      const description=document.createElement('p');description.textContent='Solo elige cuando hay dos copias distintas. Tus documentos siguen a salvo.';conflictBox.append(description);
       const list=document.createElement('ul');
-      for (const entry of conflicts) {
+      for (const entry of entries) {
         const row=document.createElement('li');
         const record=local.get(entry.kind,entry.id);
-        const label=entry.kind==='company' ? record?.name || entry.id : record?.fields?.documentNumber || entry.id;
+        const label=entry.kind==='company' ? record?.name || 'Empresa' : record?.fields?.documentNumber || 'Documento';
         const message=document.createElement('span');message.textContent=label+': '+(reasonText[entry.reason]||'Revisión necesaria');row.append(message);
-        if (['INITIAL_CONFLICT','VERSION_CONFLICT','LOCAL_MISSING'].includes(entry.reason)) {
-          const resolve=document.createElement('button');resolve.type='button';resolve.textContent='Adoptar copia de nube';
-          resolve.addEventListener('click',()=>adoptCloud(entry));row.append(resolve);
+        if (reviewable(entry)) {
+          const resolve=document.createElement('button');resolve.type='button';resolve.textContent='Comparar copias';
+          resolve.addEventListener('click',()=>reviewCopies(entry));row.append(resolve);
         }
         list.append(row);
       }
       conflictBox.append(list);
+    }
+    function diffFields(a,b,prefix='',out=[]) {
+      if (same(a,b)) return out;
+      if (a && b && typeof a==='object' && typeof b==='object' && !Array.isArray(a) && !Array.isArray(b)) {
+        for(const k of [...new Set([...Object.keys(a),...Object.keys(b)])].sort()) {
+          if(k==='id'||k==='companyId')continue;
+          diffFields(a[k],b[k],prefix?prefix+'.'+k:k,out);
+        }
+      } else out.push({field:prefix||'Registro',device:a,cloud:b});
+      return out;
+    }
+    function fieldLabel(key) {
+      const labels={name:'Nombre',phone:'Teléfono',email:'Correo',slogan:'Eslogan',owner:'Titular',taxId:'NIF',iban:'Cuenta bancaria',address:'Dirección',legalLine:'Datos legales',terms:'Condiciones',logo:'Logotipo',contactSnapshot:'Contactos',updatedAt:'Última modificación',createdAt:'Fecha de creación',fields:'Datos',items:'Conceptos',signatures:'Firmas',issuerSnapshot:'Empresa original',documentNumber:'Número',documentDate:'Fecha',clientName:'Cliente',bankAccount:'Cuenta bancaria'};
+      return key.split('.').map(k=>labels[k]||k).join(' · ');
+    }
+    function displayValue(value,key) {
+      if(value===null||value===undefined||value==='')return 'Sin dato';
+      if(/logo|signatures/i.test(key)||typeof value==='string'&&value.startsWith('data:'))return 'Contenido guardado';
+      if(Array.isArray(value)||typeof value==='object')return JSON.stringify(value, (k,v)=>typeof v==='string'&&v.startsWith('data:')?'Contenido guardado':v);
+      return String(value);
+    }
+    async function reviewCopies(entry) {
+      if(busy||!owner)return;
+      setBusy(true);
+      try {
+        const expected=owner.id;await verifyOwner(expected);
+        const current=readMeta();if(current.data.ownerId!==expected)throw Error('PARTE_OWNER_MISMATCH');
+        const record=local.get(entry.kind,entry.id);
+        const row=(await remoteAdapter().list(expected)).find(r=>r.kind===entry.kind&&r.entity_id===entry.id&&!r.deleted_at);
+        if(!row||row.owner_id!==expected||row.payload?.id!==entry.id||row.company_id!==(entry.kind==='company'?entry.id:row.payload.companyId))throw Error('PARTE_REMOTE_MISSING');
+        reviewing={entry,record,row,expected};
+        conflictBox.replaceChildren();
+        const title=document.createElement('h3');title.textContent=record?.name||record?.fields?.documentNumber||'Comparar copias';conflictBox.append(title);
+        const desc=document.createElement('p');desc.textContent='Estos son los datos que cambian. Elige la copia que quieres conservar.';conflictBox.append(desc);
+        const list=document.createElement('div');list.className='parte-cloud-diff';
+        for(const diff of diffFields(record||{},row.payload)) {
+          const section=document.createElement('section'), label=document.createElement('strong');label.textContent=fieldLabel(diff.field);section.append(label);
+          for(const [caption,value] of [['Este dispositivo',diff.device],['Nube',diff.cloud]]) {
+            const cell=document.createElement('p'), head=document.createElement('b'), val=document.createElement('span');
+            head.textContent=caption;val.textContent=displayValue(value,diff.field);cell.append(head,val);section.append(cell);
+          }
+          list.append(section);
+        }
+        conflictBox.append(list);
+        const actions=document.createElement('div');actions.className='parte-cloud-choice';
+        for(const [caption,choice] of [['Conservar la de aquí','device'],['Conservar la de nube','cloud'],['Cancelar','cancel']]) {
+          if(choice==='device'&&!record)continue;
+          const btn=document.createElement('button');btn.type='button';btn.textContent=caption;
+          btn.addEventListener('click',()=>choice==='cancel'?showConflicts():resolveCopy(choice));actions.append(btn);
+        }
+        conflictBox.append(actions);
+      } catch (_) { report('No se pudieron comparar las copias. Inténtalo de nuevo.','warning'); }
+      finally { setBusy(false); }
+    }
+    async function resolveCopy(choice) {
+      if(busy||!owner||!reviewing)return;
+      const {entry,record,row,expected}=reviewing;
+      if(!confirm(choice==='device'?'¿Conservar la copia de este dispositivo y actualizar la nube?':'¿Conservar la copia de nube en este dispositivo?'))return;
+      setBusy(true);
+      try {
+        await verifyOwner(expected);
+        const current=readMeta();if(current.data.ownerId!==expected)throw Error('PARTE_OWNER_MISMATCH');
+        const adapter=remoteAdapter();
+        const fresh=(await adapter.list(expected)).find(r=>r.kind===entry.kind&&r.entity_id===entry.id&&!r.deleted_at);
+        if(!fresh||fresh.revision!==row.revision||!same(fresh.payload,row.payload)||!same(local.get(entry.kind,entry.id),record))throw Error('PARTE_VERSION_CONFLICT');
+        if(entry.kind==='document'&&record&&record.companyId!==fresh.company_id)throw Error('PARTE_IDENTITY_CONFLICT');
+        const selected=choice==='device'?record:fresh.payload;
+        if(entry.kind==='document'&&Core.numberOf(selected)&&local.list('document').some(d=>d.id!==entry.id&&d.companyId===fresh.company_id&&Core.numberOf(d)===Core.numberOf(selected)))throw Error('PARTE_NUMBER_CONFLICT');
+        if(entry.kind==='document'&&!local.get('company',fresh.company_id))throw Error('PARTE_COMPANY_REQUIRED');
+        // Keep both exact versions locally before replacing either one. If storage is unavailable, stop.
+        const backupKey=metaKey+'.review-backup.'+entry.kind+'.'+entry.id+'.'+Date.now();
+        localStorage.setItem(backupKey,JSON.stringify({device:record,cloud:fresh.payload,revision:fresh.revision}));
+        if(!localStorage.getItem(backupKey))throw Error('PARTE_LOCAL_STORAGE_REQUIRED');
+        if(choice==='device') {
+          await adapter.put(expected,entry.kind,record,Number(fresh.revision),false);
+        } else if(!local.replace(entry.kind,entry.id,record?Core.canonical(record):null,fresh.payload))throw Error('PARTE_LOCAL_CHANGED_OR_OPEN');
+        reviewing=null;
+      }catch(_){report('No se pudo guardar la elección. Revisa las copias de nuevo.','warning');return;}
+      finally{setBusy(false);}
+      await run();
     }
     function renderAccount() {
       login.hidden=!!owner&&!recovering;workspace.hidden=!owner||recovering;
@@ -263,8 +347,8 @@
         const result=await Core.synchronize({ownerId:owner.id, metadata:current.data,local,remote:remoteAdapter(value=>observedStamp=value),persist:persistence(current.raw)});
         lastRemoteStamp=observedStamp;
         conflicts=result.conflicts;showConflicts();renderAccount();
-        report(conflicts.length?'Sincronización parcial · '+conflicts.length+' pendientes sin sobrescribir':
-          'Sincronización al día', conflicts.length?'warning':'connected');
+        report(decisions().length?'Sincronizado · '+decisions().length+' por revisar':
+          'Sincronización al día', decisions().length?'warning':'connected');
       }catch(error){
         lastRemoteStamp=null;
         if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
@@ -274,24 +358,6 @@
         local.onSyncStatusChange?.();
         if(rerun){rerun=false;notifyChange();}
       }
-    }
-    async function adoptCloud(entry) {
-      if(busy||!owner)return;
-      const localBefore=local.get(entry.kind,entry.id);
-      if(!currentBackup()) {report('Descarga una copia local actual antes de adoptar la versión de nube.');return;}
-      if(!confirm('Confirma que has guardado el respaldo descargado y quieres adoptar la versión de nube de este registro. La versión actual de este dispositivo seguirá incluida en el respaldo.'))return;
-      setBusy(true);
-      try {
-        const expected=owner.id;await verifyOwner(expected);
-        const current=readMeta();if(current.data.ownerId!==expected)throw Error('PARTE_OWNER_MISMATCH');
-        const row=(await remoteAdapter().list(expected)).find(r=>r.kind===entry.kind&&r.entity_id===entry.id&&!r.deleted_at);
-        if(!row||row.owner_id!==expected||row.payload?.id!==entry.id||row.kind!==entry.kind||row.company_id!==(entry.kind==='company'?entry.id:row.payload.companyId))throw Error('PARTE_REMOTE_MISSING');
-        if(entry.kind==='document'&&Core.numberOf(row.payload)&&local.list('document').some(d=>d.id!==entry.id&&d.companyId===row.company_id&&Core.numberOf(d)===Core.numberOf(row.payload)))throw Error('PARTE_NUMBER_CONFLICT');
-        if(entry.kind==='document'&&!local.get('company',row.company_id))throw Error('PARTE_COMPANY_REQUIRED');
-        if(!local.replace(entry.kind,entry.id,localBefore?Core.canonical(localBefore):null,row.payload))throw Error('PARTE_LOCAL_CHANGED_OR_OPEN');
-      }catch(_){report('No se sustituyó la copia local. Cierra la hoja y revisa el conflicto.');return;}
-      finally{setBusy(false);}
-      await run();
     }
     async function open() {
       if(!panel.open)panel.showModal();

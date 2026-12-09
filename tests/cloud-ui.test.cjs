@@ -5,7 +5,8 @@ const path=require('node:path');
 const Core=require('../cloud-sync-core.js');
 const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8');
 
-function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) {
+function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null}={}) {
+  let profile=localCompany&&structuredClone(localCompany), cloud=remoteCompany&&{owner_id:'userAllowed',kind:'company',entity_id:remoteCompany.id,company_id:remoteCompany.id,payload:structuredClone(remoteCompany),revision:1,deleted_at:null};
   const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
   function element(tag='div') {
     return {tag,type:'',dataset:{},children:[],handlers:{},hidden:false,open:false,value:'',checked:false,textContent:'',
@@ -39,14 +40,14 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
       async signUp(){calls.signup++;return {data:{user:{id:'new-user'},session:null}}},
       async signOut(){user=null;return {data:{}}}
     },
-    async rpc(name){if(name==='parte_sync_can_use'){calls.access++;return {data:allowed}}calls.write++;throw Error('unexpected write')},
-    from(){calls.read++;const builder={select(){return builder},eq(){return builder},order(){return builder},async range(){return {data:[]}}};return builder}
+    async rpc(name,args){if(name==='parte_sync_can_use'){calls.access++;return {data:allowed}}calls.write++;if(!cloud||args.p_expected_revision!==cloud.revision)throw Error('PARTE_VERSION_CONFLICT');cloud={...cloud,payload:structuredClone(args.p_payload),revision:cloud.revision+1};return {data:cloud}},
+    from(){calls.read++;const builder={select(){return builder},eq(){return builder},order(){return builder},async range(){return {data:cloud?[structuredClone(cloud)]:[]}}};return builder}
   };
   const window={
     PARTE_CLOUD_CONFIG:{enabled:true,registrationEnabled,url:'https://synthetic.supabase.co',publishableKey:'sb_publishable_dummy'},
     ParteCloudCore:Core,crypto:globalThis.crypto,supabase:{createClient:()=>client},addEventListener(){},scrollTo(options){calls.scrolls.push(options)}
   };
-  const local={snapshot:()=>({companies:[],documents:[],counters:{}}),list:kind=>kind==='document'?[{id:'old-local'}]:[],get:()=>null,replace:()=>false};
+  const local={snapshot:()=>({companies:profile?[profile]:[],documents:[],counters:{}}),list:kind=>kind==='document'?[{id:'old-local'}]:profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
   const FakeURL={createObjectURL:()=> 'blob:synthetic',revokeObjectURL:()=>{}};
   new Function('window','document','localStorage','navigator','location','URL','confirm','setTimeout','clearTimeout','setInterval',source)
     (window,document,storage,{onLine:true},{origin:'https://synthetic.example.invalid',pathname:'/',search:''},
@@ -55,7 +56,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
   const action=async name=>panel.handlers.click({target:{closest:()=>({dataset:{action:name}})}});
   const submit=async()=>login.handlers.submit({preventDefault(){}});
-  return {instance,button,panel,login,action,submit,map,storage,calls,nav,appbar};
+  return {instance,button,panel,login,action,submit,map,storage,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud};
 }
 
 const ready=()=>new Promise(r=>setImmediate(r));
@@ -104,4 +105,28 @@ test('successful sign-in closes dialog, restores focus without scrolling and res
  assert.equal(h.panel.open,false);
  assert.deepEqual(h.calls.focuses.at(-1),{preventScroll:true});
  assert.deepEqual(h.calls.scrolls.at(-1),{top:0,left:0,behavior:'auto'});
+});
+
+const conflictFixture = async (confirmAction=true)=>{
+ const h=harness({confirmAction,localCompany:{id:'A',name:'Example',phone:'111',email:'same@example.invalid'},remoteCompany:{id:'A',name:'Example',phone:'222',email:'same@example.invalid'}});
+ await ready();h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
+ return h;
+};
+const findText=(node,value)=>node.textContent===value?node:node.children?.map(c=>findText(c,value)).find(Boolean);
+test('actual conflict UI shows only differing fields, cancel keeps both',async()=>{
+ const h=await conflictFixture(false), box=h.map.get('parteCloudConflicts');
+ assert.ok(findText(box,'Revisar (1)'));await findText(box,'Comparar copias').handlers.click();
+ assert.ok(findText(box,'Teléfono'));assert.ok(findText(box,'111'));assert.ok(findText(box,'222'));assert.equal(findText(box,'Correo'),undefined);
+ await findText(box,'Conservar la de nube').handlers.click();assert.equal(h.profile().phone,'111');assert.equal(h.calls.write,0);
+ await findText(box,'Cancelar').handlers.click();assert.ok(findText(box,'Revisar (1)'));
+});
+test('explicit choice of device uses verified current revision, backup, and syncs',async()=>{
+ const h=await conflictFixture(),box=h.map.get('parteCloudConflicts');
+ await findText(box,'Comparar copias').handlers.click();await findText(box,'Conservar la de aquí').handlers.click();
+ assert.equal(h.calls.write,1);assert.equal(h.cloud().payload.phone,'111');assert.equal(h.profile().phone,'111');assert.equal(box.children.length,0);
+});
+test('explicit choice of cloud keeps backup and does not write remote',async()=>{
+ const h=await conflictFixture(),box=h.map.get('parteCloudConflicts');
+ await findText(box,'Comparar copias').handlers.click();await findText(box,'Conservar la de nube').handlers.click();
+ assert.equal(h.calls.write,0);assert.equal(h.profile().phone,'222');assert.equal(box.children.length,0);
 });
