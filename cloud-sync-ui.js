@@ -41,17 +41,15 @@
     button.type='button'; button.className='action-button action-button--quiet'; button.id='cloudSyncBtn';
     button.setAttribute('aria-label','Nube · Sin sesión');
     button.dataset.status='signed-out';
-    button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg><span id="parteCloudButtonText">Nube</span>';
+    button.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg><span id="parteCloudButtonText">Nube</span>';
     const host=document.querySelector('nav.appbar__actions[aria-label="Acciones del documento"]');
     const appbar=host?.closest('.appbar');
     const pdfButton=document.getElementById('pdfBtn');
     if (!host || !appbar || !pdfButton) return noop;
     host.insertBefore(button,pdfButton);
     appbar.classList.add('has-cloud-sync');
-    const stylesheet=document.createElement('link'); stylesheet.rel='stylesheet'; stylesheet.href='/cloud-sync.css?v=6';
-    document.head.append(stylesheet);
     const panel=document.createElement('dialog'); panel.id='parteCloudPanel'; panel.setAttribute('aria-labelledby','parteCloudTitle');
-    panel.innerHTML='<header class="parte-cloud-heading"><div class="parte-cloud-brand"><span class="parte-cloud-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg></span><div><span class="parte-cloud-eyebrow">PARTE DIGITAL</span><h2 id="parteCloudTitle">Tu cuenta</h2></div></div><button type="button" data-action="close" aria-label="Cerrar">×</button></header>'
+    panel.innerHTML='<header class="parte-cloud-heading"><div class="parte-cloud-brand"><span class="parte-cloud-mark" aria-hidden="true"><svg width="27" height="27" viewBox="0 0 24 24"><path d="M6.5 18h11a4.5 4.5 0 0 0 .6-9 6.5 6.5 0 0 0-12.4-.7A4.9 4.9 0 0 0 6.5 18Z"/></svg></span><div><span class="parte-cloud-eyebrow">PARTE DIGITAL</span><h2 id="parteCloudTitle">Tu cuenta</h2></div></div><button type="button" data-action="close" aria-label="Cerrar">×</button></header>'
       +'<nav id="parteCloudModes" class="parte-cloud-tabs" aria-label="Acceso a la cuenta"><button type="button" data-action="login" id="parteCloudModeLogin" aria-pressed="true">Iniciar sesión</button><button type="button" data-action="enroll" id="parteCloudEnroll" aria-pressed="false">Registrarse</button></nav>'
       +'<form id="parteCloudLogin"><h3 id="parteCloudFormTitle">Bienvenido de nuevo</h3><p id="parteCloudLoginHelp">Accede con tu correo y contraseña.</p><label id="parteCloudEmailLabel">Correo electrónico<input type="email" name="email" autocomplete="username" placeholder="tu@correo.es" required></label><label id="parteCloudPasswordLabel">Contraseña<span class="parte-cloud-password"><input type="password" name="password" autocomplete="current-password" required minlength="8"><button type="button" data-action="show-password" id="parteCloudShowPassword" aria-label="Mostrar contraseña">Ver</button></span></label><label id="parteCloudPasswordConfirm" hidden>Repite la contraseña<input type="password" name="passwordConfirm" autocomplete="new-password" minlength="8"></label><button type="button" data-action="reset" id="parteCloudReset" class="parte-cloud-text-link">¿Olvidaste tu contraseña?</button><button type="submit" id="parteCloudLoginSubmit">Iniciar sesión</button><button type="button" data-action="login" id="parteCloudBack" class="parte-cloud-text-link" hidden>Volver a iniciar sesión</button></form>'
       +'<section id="parteCloudWorkspace" hidden><div class="parte-cloud-profile"><span class="parte-cloud-profile-icon" aria-hidden="true">✓</span><div><strong>Cuenta conectada</strong><p id="parteCloudAccount"></p></div></div><p>Los documentos nuevos se guardan en móvil y ordenador al pulsar Guardar.</p><div class="parte-cloud-actions"><button type="button" id="parteCloudSync" data-action="sync" hidden>Sincronizar ahora</button><button type="button" data-action="logout">Cerrar sesión</button></div><section id="parteCloudConsent" hidden><button type="button" data-action="activate">Activar guardado automático</button></section><button type="button" data-action="backup" class="parte-cloud-text-link">Descargar copia local</button><div id="parteCloudConflicts" aria-live="polite"></div></section>'
@@ -359,8 +357,8 @@
         if(rerun){rerun=false;notifyChange();}
       }
     }
-    async function open() {
-      if(!panel.open)panel.showModal();
+    async function open(show=true) {
+      if(show&&!panel.open)panel.showModal();
       if(busy)return;
       setBusy(true);
       try {await ensureClient();await client.auth.getSession();if(!recovering){await verifyOwner();await activate();}}
@@ -459,7 +457,9 @@
     if(new URLSearchParams(location.search).get('nube')==='1'||String(location.hash||'').includes('type=recovery')) {
       open();
     }else{
-      open().then(()=>{if(owner&&!recovering&&panel.open)closeAfterLogin();}).catch(()=>{});
+      // Check an existing session before displaying any login UI. A valid stored
+      // session never opens or briefly flashes the dialog on ordinary startup.
+      open(false).then(()=>{if(!owner&&!panel.open)panel.showModal();}).catch(()=>{});
     }
     return {
       notifyChange,beforeDelete,

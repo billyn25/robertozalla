@@ -20,3 +20,20 @@ test('every user-facing company switch uses the shared identity guard', () => {
  assert.match(app, /state\.companies\.push\(copy\);\s+switchDocumentCompany\(copy\.id\)/);
  assert.match(app, /switchDocumentCompany\(nextCompany\.id\)/);
 });
+
+
+test('carpintería is available only for RFG, fits the existing compact PDF grid, and migrates only factory slogans',()=>{
+ const head=app.slice(app.indexOf('  const ANTENNA_DEFAULT_SLOGAN'),app.indexOf('  const BUILT_IN_COMPANY_IDS'));
+ const pick=name=>{const start=app.indexOf('  function '+name+'(');return app.slice(start,app.indexOf('\n  }',start)+4)};
+ const evaluate=Function('state',head+'\nconst normalizeCompany=x=>({...x});\n'+pick('ensureBuiltInCompanies')+'\n'+pick('workTypesForCompany')+'\nensureBuiltInCompanies();return {companies:state.companies, rfg:workTypesForCompany("company-rfg-servicios"), rapid:workTypesForCompany("company-antenas-rapid"), electronics:workTypesForCompany("company-abaso-electronica")};');
+ const factory={id:'company-rfg-servicios',slogan:'Reformas integrales · Tejados y canalones · Pintura · Albañilería · Fontanería · Electricidad · Climatización',phone:'123',owner:'Personal'};
+ const r=evaluate({companies:[{...factory}]});
+ const updated=r.companies.find(c=>c.id===factory.id);
+ assert.match(updated.slogan,/ · Carpintería$/);assert.equal(updated.phone,'123');assert.equal(updated.owner,'Personal');
+ assert.ok(r.rfg.some(([key,label])=>key==='workCarpentry'&&label==='Carpintería'));
+ assert.equal(r.rfg.length,14);assert.equal(Math.ceil(r.rfg.length/3),5);
+ assert.ok(![...r.rapid,...r.electronics].some(([key])=>key==='workCarpentry'));
+ assert.equal(evaluate({companies:[{...factory,slogan:'Mi eslogan personalizado'}]}).companies.find(c=>c.id===factory.id).slogan,'Mi eslogan personalizado');
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html,/<label hidden><input type="checkbox" name="workCarpentry"><span>Carpintería<\/span><\/label>/);
+});

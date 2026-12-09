@@ -11,6 +11,7 @@
 }
 #parteCloudPanel { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 0; border-radius: 18px; box-shadow: 0 28px 80px rgba(6,15,9,.3); color: #17211c; background: white; font: 15px/1.5 system-ui,sans-serif; }
 #parteCloudPanel::backdrop { background: rgba(22,35,27,.55); }
+#parteCloudPanel:not([open]) { display:none!important; }
 #parteCloudPanel[open] { display:block; }
 #parteCloudPanel h2,#parteCloudPanel h3 { margin: 0; line-height: 1.2; }
 #parteCloudPanel p { margin: 8px 0 12px; }

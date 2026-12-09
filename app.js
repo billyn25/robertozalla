@@ -94,7 +94,7 @@
       name: 'R.F.G. SERVICIOS INTEGRALES EN VIVIENDA',
       phone: '641 58 93 94',
       email: '',
-      slogan: 'Reformas integrales · Tejados y canalones · Pintura · Albañilería · Fontanería · Electricidad · Climatización',
+      slogan: 'Reformas integrales · Tejados y canalones · Pintura · Albañilería · Fontanería · Electricidad · Climatización · Carpintería',
       owner: '',
       taxId: '', iban: '', address: '', legalLine: '', terms: '', logo: ''
     }
@@ -135,6 +135,7 @@
     ['workPlumbing', 'Fontanería'],
     ['workElectrical', 'Electricidad'],
     ['workClimateControl', 'Climatización'],
+    ['workCarpentry', 'Carpintería'],
     ['workRenovation', 'Reformas integrales']
   ];
 
@@ -786,6 +787,7 @@
       if (defaultCompany.id === 'company-rfg-servicios') {
         if (!existing.phone || existing.phone === '670 042 626 (24h)') existing.phone = defaultCompany.phone;
         if (!existing.slogan || [
+          'Reformas integrales · Tejados y canalones · Pintura · Albañilería · Fontanería · Electricidad · Climatización',
           'Tejados · Limpieza de canalones · Mantenimiento de vivienda',
           'Limpieza y mantenimiento de canalones y tejados · Reparación de goteras, filtraciones e impermeabilización de cubiertas'
         ].includes(existing.slogan)) existing.slogan = defaultCompany.slogan;

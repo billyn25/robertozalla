@@ -5,7 +5,7 @@ const path=require('node:path');
 const Core=require('../cloud-sync-core.js');
 const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8');
 
-function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null}={}) {
+function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash=''}={}) {
   let profile=localCompany&&structuredClone(localCompany), cloud=remoteCompany&&{owner_id:'userAllowed',kind:'company',entity_id:remoteCompany.id,company_id:remoteCompany.id,payload:structuredClone(remoteCompany),revision:1,deleted_at:null};
   const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
   function element(tag='div') {
@@ -13,7 +13,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
       append(...nodes){this.children.push(...nodes)},remove(){},replaceChildren(){this.children=[]},
       setAttribute(name,value){this[name]=value},insertAdjacentElement(_,node){if(node.id)map.set(node.id,node)},querySelectorAll(){return []},
       insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);if(node.id)map.set(node.id,node)},
-      addEventListener(name,handler){this.handlers[name]=handler},showModal(){this.open=true},close(){this.open=false},
+      addEventListener(name,handler){this.handlers[name]=handler},showModal(){this.open=true;this.opens=(this.opens||0)+1},close(){this.open=false},
       click(){if(this.tag==='a')calls.download++},focus(options){calls.focuses.push(options)}
     };
   }
@@ -29,11 +29,11 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
   const document={head:element('head'),body:element('body'),getElementById:id=>map.get(id),
     querySelector:selector=>selector==='nav.appbar__actions[aria-label="Acciones del documento"]'?nav:null,
     createElement(tag){const node=element(tag);if(tag==='dialog')map.set('panel',node);return node},addEventListener(){}};
-  let user=null;
+  let user=initialUser;
   const client={
     auth:{
       onAuthStateChange(){},
-      async getSession(){return {data:{session:user?{user}:null}}},
+      async getSession(){if(sessionGate)await sessionGate;return {data:{session:user?{user}:null}}},
       async getUser(){return user?{data:{user}}:{error:new Error('no session')}},
       async signInWithPassword(){calls.login++;user={id:allowed?'userAllowed':'userDenied',email:'dummy@example.invalid'};return {data:{user}}},
       async resetPasswordForEmail(){calls.otp++;return {data:{}}},
@@ -50,7 +50,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
   const local={snapshot:()=>({companies:profile?[profile]:[],documents:[],counters:{}}),list:kind=>kind==='document'?[{id:'old-local'}]:profile?[structuredClone(profile)]:[],get:(kind,id)=>kind==='company'&&profile?.id===id?structuredClone(profile):null,replace(kind,id,expected,payload){if(kind!=='company'||Core.canonical(profile)!==expected)return false;profile=structuredClone(payload);return true}};
   const FakeURL={createObjectURL:()=> 'blob:synthetic',revokeObjectURL:()=>{}};
   new Function('window','document','localStorage','navigator','location','URL','confirm','setTimeout','clearTimeout','setInterval',source)
-    (window,document,storage,{onLine:true},{origin:'https://synthetic.example.invalid',pathname:'/',search:''},
+    (window,document,storage,{onLine:true},{origin:'https://synthetic.example.invalid',pathname:'/',search:locationSearch,hash:locationHash},
       FakeURL,()=>confirmAction,()=>1,()=>{},()=>1);
   const instance=window.ParteCloudUI.mount(local);
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
@@ -129,4 +129,30 @@ test('explicit choice of cloud keeps backup and does not write remote',async()=>
  const h=await conflictFixture(),box=h.map.get('parteCloudConflicts');
  await findText(box,'Comparar copias').handlers.click();await findText(box,'Conservar la de nube').handlers.click();
  assert.equal(h.calls.write,0);assert.equal(h.profile().phone,'222');assert.equal(box.children.length,0);
+});
+
+
+test('ordinary signed-in startup never shows the login dialog while session is loading',async()=>{
+ let release;const sessionGate=new Promise(r=>{release=r;});
+ const h=harness({initialUser:{id:'userAllowed',email:'dummy@example.invalid'},sessionGate});
+ assert.equal(h.panel.open,false);
+ await ready();assert.equal(h.panel.open,false);assert.equal(h.panel.opens,undefined);
+ assert.match(h.button.innerHTML,/width="18" height="18"/);
+ assert.match(h.panel.innerHTML,/width="27" height="27"/);
+ assert.equal(h.button.dataset.status,'signed-out');
+ release();await ready();assert.equal(h.panel.open,false);assert.equal(h.panel.opens,undefined);
+ assert.equal(h.button.dataset.status,'connected');
+});
+test('ordinary signed-out startup shows login only after session check; recovery opens immediately',async()=>{
+ let release;const sessionGate=new Promise(r=>{release=r;});
+ const h=harness({sessionGate});assert.equal(h.panel.open,false);await ready();assert.equal(h.panel.open,false);
+ release();await ready();assert.equal(h.panel.open,true);
+ const recovery=harness({sessionGate:new Promise(()=>{}),locationHash:'#type=recovery'});
+ assert.equal(recovery.panel.open,true);assert.equal(recovery.map.get('parteCloudFormTitle').textContent,'Nueva contraseña');
+});
+test('cloud stylesheet loads before body and closed dialog has immediate hide rule',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=7">/);
+ assert.match(html.slice(0,html.indexOf('<body>')),/#parteCloudPanel:not\(\[open\]\)\{display:none!important\}/);
+ assert.doesNotMatch(source,/stylesheet=document\.createElement\('link'\)/);
 });
