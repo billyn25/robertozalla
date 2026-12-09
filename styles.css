@@ -2688,3 +2688,24 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
   padding: 0 !important;
   background: transparent !important;
 }
+
+/* Historial: estado de almacenamiento, sin añadir texto al diseño. */
+#documentsModal .document-card__title > .document-storage-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; flex: 0 0 22px; align-self: center;
+  margin: 0; border-radius: 6px; color: #647169; background: #eef2ef;
+}
+#documentsModal .document-card__title > .document-storage-icon svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#documentsModal .document-card__title > .document-storage-icon--synced { color: #267448; background: #e6f4eb; }
+#documentsModal .document-card__title > .document-storage-icon--pending { color: #99661b; background: #fff5e4; }
+.document-storage-dot { fill: currentColor; stroke: #fff5e4; stroke-width: 1; }
+@media screen and (max-width: 760px) {
+  #documentsModal .document-card__title { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 3px 8px; }
+  #documentsModal .document-card__title > .document-storage-icon { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  #documentsModal .document-card__title > strong { grid-column: 2; grid-row: 1; min-width: 0; }
+  #documentsModal .document-card__title > span:not(.document-storage-icon) { grid-column: 2; grid-row: 2; margin: 0; min-width: 0; }
+}
+#documentForm input[aria-invalid="true"] { outline: 2px solid #b64b42 !important; outline-offset: -2px; }

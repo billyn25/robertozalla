@@ -17,7 +17,7 @@
   let pdfFile = null;
   let pdfUrl = '';
   let recoverPdfDraft = false;
-  let cloudSync = { notifyChange() {}, beforeDelete() { return true; } };
+  let cloudSync = { notifyChange() {}, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
   function notifyCloudChange() { cloudSync.notifyChange(); }
   function canDeleteInCloud(kind, record) {
     if (cloudSync.beforeDelete(kind, record)) return true;
@@ -30,6 +30,9 @@
   const moneyFormatter = new Intl.NumberFormat('es-ES', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
+  });
+  const unitPriceFormatter = new Intl.NumberFormat('es-ES', {
+    minimumFractionDigits: 2, maximumFractionDigits: 6
   });
   const currencyFormatter = new Intl.NumberFormat('es-ES', {
     style: 'currency',
@@ -714,6 +717,7 @@
     const previousCompanyId = state.activeCompanyId;
     if (!nextCompanyId || nextCompanyId === previousCompanyId) return;
 
+    const previousIssuer = getDocumentCompany();
     const wasSavedDocument = Boolean(state.currentDocumentId);
     if (wasSavedDocument) {
       state.currentDocumentId = null;
@@ -721,7 +725,7 @@
     }
 
     const bankField = els.documentForm.elements.namedItem('bankAccount');
-    const previousCompany = state.companies.find(company => company.id === previousCompanyId);
+    const previousCompany = previousIssuer || state.companies.find(company => company.id === previousCompanyId);
     const nextCompany = state.companies.find(company => company.id === nextCompanyId);
     const currentBank = String(bankField?.value || '').trim();
     const previousDefaultBank = String(previousCompany?.iban || '').trim();
@@ -1021,9 +1025,13 @@
       return;
     }
 
-    const price = parseNumber(rawPrice);
+    const price = numericInputValue(priceField);
     const rawQty = qtyField.value.trim();
-    const qty = rawQty ? parseNumber(rawQty) : 1;
+    const qty = rawQty ? numericInputValue(qtyField, true) : 1;
+    if (!Number.isFinite(price) || !Number.isFinite(qty)) {
+      amountField.value = '';
+      return;
+    }
     amountField.value = formatMoney(qty * price);
     amountField.classList.remove('line-amount-manual');
     row.dataset.amountManual = 'false';
@@ -1032,10 +1040,10 @@
 
   function calculateTotals() {
     const lineTotal = [...els.itemsBody.querySelectorAll('tr')].reduce((sum, row) => {
-      return sum + parseNumber(row.querySelector('[data-field="amount"]')?.value || '');
+      return sum + numericInputValue(row.querySelector('[data-field="amount"]'));
     }, 0);
     const breakdownTotal = ['materialsAmount', 'laborAmount', 'travelAmount', 'extraAmount']
-      .reduce((sum, id) => sum + parseNumber(document.getElementById(id).value), 0);
+      .reduce((sum, id) => sum + numericInputValue(document.getElementById(id)), 0);
 
     // Regla única: todo concepto económico introducido suma.
     // Solo TOTAL IMPORTE manual sustituye esta suma de forma explícita.
@@ -1045,10 +1053,10 @@
       els.subtotalAmount.value = automaticSubtotal ? formatMoney(automaticSubtotal) : '';
     }
 
-    const subtotal = parseNumber(els.subtotalAmount.value);
-    const vatPercent = parseNumber(els.vatPercent.value);
+    const subtotal = numericInputValue(els.subtotalAmount);
+    const vatPercent = numericInputValue(els.vatPercent, true);
     const vat = subtotal * vatPercent / 100;
-    els.vatAmount.textContent = formatMoney(vat) + ' €';
+    els.vatAmount.textContent = Number.isFinite(vat) ? formatMoney(vat) + ' €' : '—';
 
     if (state.grandTotalMode !== 'manual') {
       state.grandTotalMode = 'auto';
@@ -1195,7 +1203,7 @@
   }
 
   function renderCompanyHeader() {
-    const company = getActiveCompany();
+    const company = getDocumentCompany();
     if (!company) return;
 
     els.companyName.textContent = company.name || 'EMPRESA';
@@ -1256,6 +1264,9 @@
   }
 
   function companyContacts(company) {
+    if (Array.isArray(company?.contactSnapshot) && company.contactSnapshot.every(value => typeof value === 'string')) {
+      return company.contactSnapshot;
+    }
     const isRapid = company?.id === 'company-antenas-rapid';
     const phone = isRapid && company.phone ? `Zona norte y Castilla y León: ${company.phone}` : company?.phone;
     const madridPhone = isRapid ? 'Madrid: 614 789 945' : '';
@@ -1270,6 +1281,31 @@
 
   function getActiveCompany() {
     return state.companies.find(company => company.id === state.activeCompanyId) || state.companies[0];
+  }
+
+  // Snapshot legal/contact/logo data at the first save of a new document. Never
+  // infer historical details for old documents that predate this field.
+  function snapshotIssuer(company) {
+    if (!company?.id) return null;
+    const snapshot = {};
+    for (const key of ['id','name','phone','email','slogan','owner','taxId','iban','address','legalLine','terms','logo']) {
+      snapshot[key] = String(company[key] || '');
+    }
+    snapshot.contactSnapshot = companyContacts(company).map(String);
+    return snapshot;
+  }
+
+  function originalIssuer(documentData) {
+    const snapshot = documentData?.issuerSnapshot;
+    return snapshot && snapshot.id === documentData.companyId && typeof snapshot.name === 'string'
+      ? snapshot : null;
+  }
+
+  function getDocumentCompany() {
+    const saved = state.currentDocumentId
+      ? state.documents.find(item => item.id === state.currentDocumentId && item.companyId === state.activeCompanyId)
+      : null;
+    return originalIssuer(saved) || getActiveCompany();
   }
 
   function openCompanyManager(companyId) {
@@ -1352,7 +1388,7 @@
     // Si la hoja actual usaba el IBAN por defecto anterior (o estaba vacío),
     // actualiza al nuevo. Un IBAN escrito manualmente en el documento nunca se pisa.
     const bankField = els.documentForm.elements.namedItem('bankAccount');
-    if (bankField && state.activeCompanyId === id) {
+    if (bankField && state.activeCompanyId === id && !state.currentDocumentId) {
       const currentBank = String(bankField.value || '').trim();
       const previousDefault = String(previousCompany?.iban || '').trim();
       if (!currentBank || currentBank === previousDefault) bankField.value = company.iban || '';
@@ -1501,6 +1537,7 @@
   }
 
   function saveCurrentDocument() {
+    if (!validateNumericFields(true)) return;
     formatAllMoneyFields();
     calculateTotals();
 
@@ -1546,7 +1583,8 @@
     } else {
       state.currentDocumentId = makeId('document');
       state.documents.unshift({
-        ...data, id: state.currentDocumentId, createdAt: now, updatedAt: now
+        ...data, id: state.currentDocumentId, createdAt: now, updatedAt: now,
+        issuerSnapshot: snapshotIssuer(getActiveCompany())
       });
     }
 
@@ -1560,10 +1598,22 @@
     showToast('Documento guardado en este dispositivo.');
   }
 
+  function setDocumentStorageIcon(element, value) {
+    const stateName = ['synced','pending'].includes(value) ? value : 'local';
+    const label = stateName === 'synced' ? 'Copia en nube confirmada' : stateName === 'pending'
+      ? 'Copia local pendiente de sincronizar' : 'Guardado solo en este dispositivo';
+    element.className = 'document-storage-icon document-storage-icon--' + stateName;
+    element.title = label;
+    element.setAttribute('aria-label', label);
+    element.innerHTML = stateName === 'local'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3Z M3 7V5h7l2 2h7v2"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h12a4.5 4.5 0 0 0 .5-9 6.3 6.3 0 0 0-12.3-.5A4.8 4.8 0 0 0 6 18Z"/>' + (stateName === 'pending' ? '<circle cx="18" cy="19" r="2" class="document-storage-dot"/>' : '') + '</svg>';
+  }
+
   function renderDocumentsList() {
     const query = normalizeSearch(els.documentSearch.value);
     const filtered = state.documents.filter(documentData => {
-      const company = state.companies.find(item => item.id === documentData.companyId);
+      const company = originalIssuer(documentData) || state.companies.find(item => item.id === documentData.companyId);
       const fields = documentData.fields || {};
       const searchable = [
         company?.name,
@@ -1592,7 +1642,7 @@
 
     filtered.forEach(documentData => {
       const fields = documentData.fields || {};
-      const company = state.companies.find(item => item.id === documentData.companyId);
+      const company = originalIssuer(documentData) || state.companies.find(item => item.id === documentData.companyId);
       const card = document.createElement('article');
       card.className = 'document-card';
       card.dataset.documentId = documentData.id;
@@ -1604,7 +1654,14 @@
       strong.textContent = `${fields.documentType || 'Documento'}${fields.documentNumber ? ` n.º ${fields.documentNumber}` : ''}`;
       const client = document.createElement('span');
       client.textContent = fields.clientName || fields.clientCompany || 'Sin cliente';
-      title.append(strong, client);
+      const status = document.createElement('span');
+      status.className = 'document-storage-icon';
+      status.setAttribute('role', 'img');
+      setDocumentStorageIcon(status, 'local');
+      Promise.resolve(cloudSync.documentStatus?.(documentData) ?? 'local').then(value => {
+        if (status.isConnected) setDocumentStorageIcon(status, value);
+      }).catch(() => {});
+      title.append(status, strong, client);
 
       const meta = document.createElement('div');
       meta.className = 'document-card__meta';
@@ -1658,6 +1715,12 @@
         return;
       }
       const copy = structuredClone(documentData);
+      const previousIssuer = originalIssuer(documentData);
+      const currentIssuer = state.companies.find(company => company.id === documentData.companyId);
+      if (previousIssuer && String(copy.fields.bankAccount || '').trim() === String(previousIssuer.iban || '').trim()) {
+        copy.fields.bankAccount = currentIssuer?.iban || '';
+      }
+      delete copy.issuerSnapshot; // a duplicate is a new document with the current issuer
       copy.fields.documentNumber = '';
       copy.updatedAt = new Date().toISOString();
       hydrateDocument(copy, null);
@@ -1719,6 +1782,11 @@
 
   async function exportPdf() {
     if (state.exportingPdf) return;
+    const savedVersion = state.currentDocumentId && !state.dirty
+      ? state.documents.find(item => item.id === state.currentDocumentId && item.companyId === state.activeCompanyId) : null;
+    // An unchanged saved document is re-exported exactly as saved, not recalculated
+    // with a newer decimal rule or an updated issuer profile.
+    if (!savedVersion && !validateNumericFields(true)) return;
     const numberField = els.documentForm.querySelector('[name="documentNumber"]');
     const dateField = els.documentForm.querySelector('[name="documentDate"]');
     const identitySnapshot = {
@@ -1728,13 +1796,15 @@
       dirty: state.dirty
     };
     state.exportingPdf = true;
-    [...els.itemsBody.querySelectorAll('tr')].forEach(row => {
-      const price = row.querySelector('[data-field="price"]')?.value?.trim() || '';
-      const amount = row.querySelector('[data-field="amount"]')?.value?.trim() || '';
-      if (price && !amount) recalculateLine(row, true);
-    });
-    formatAllMoneyFields();
-    calculateTotals();
+    if (!savedVersion) {
+      [...els.itemsBody.querySelectorAll('tr')].forEach(row => {
+        const price = row.querySelector('[data-field="price"]')?.value?.trim() || '';
+        const amount = row.querySelector('[data-field="amount"]')?.value?.trim() || '';
+        if (price && !amount) recalculateLine(row, true);
+      });
+      formatAllMoneyFields();
+      calculateTotals();
+    }
 
     const label = els.pdfBtn.querySelector('span');
     const originalText = label?.textContent || 'PDF';
@@ -1745,8 +1815,13 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4', compress:true });
       if (typeof doc.autoTable !== 'function') throw new Error('No se cargó AutoTable');
-      const data = serializeDocument();
-      const company = getActiveCompany();
+      const data = savedVersion ? structuredClone(savedVersion) : serializeDocument();
+      if (savedVersion && !originalIssuer(savedVersion)) {
+        // Pre-snapshot documents may have been calculated with the old number parser.
+        // Preserve their stored amounts and historical VAT display when re-exported.
+        data.fields._legacyVatAmount = parseLegacyNumber(data.fields.subtotalAmount) * parseLegacyNumber(data.fields.vatPercent) / 100;
+      }
+      const company = getDocumentCompany();
       await buildVectorPdf(doc, data, company);
       const filename = [data.fields.documentType || 'documento', company?.name || 'empresa', data.fields.documentNumber ? `n-${data.fields.documentNumber}` : '', data.fields.documentDate || new Date().toISOString().slice(0,10)].filter(Boolean).map(slugify).join('_') + '.pdf';
       recoverPdfDraft = true;
@@ -1803,6 +1878,7 @@
   function vLabel(doc,text,x,y){doc.setFont('helvetica','bold');doc.setFontSize(6.2);doc.setTextColor(...VPDF.muted);doc.text(String(text).toUpperCase(),x,y);}
   function vText(doc,text,x,y,size=8.4,style='normal',opts={}){doc.setFont('helvetica',style);doc.setFontSize(size);doc.setTextColor(...VPDF.ink);doc.text(String(text ?? ''),x,y,opts);}
   function vMoney(value){return `${formatMoney(parseNumber(value))} €`;}
+  function vUnitPrice(value){return `${formatUnitPrice(parseNumber(value))} €`;}
   function vImageSize(dataUrl){return new Promise(resolve=>{const img=new Image();img.onload=()=>resolve({w:img.naturalWidth||1,h:img.naturalHeight||1});img.onerror=()=>resolve(null);img.src=dataUrl;});}
   function vImageFormat(dataUrl){if(/^data:image\/png/i.test(dataUrl))return'PNG';if(/^data:image\/webp/i.test(dataUrl))return'WEBP';return'JPEG';}
 
@@ -2125,7 +2201,7 @@ function vDescription(doc,y,f){
 
   function vItems(doc,y,items,availableBottom=VPDF.h-VPDF.m,minVisualRows=0){
     const real=(items||[]).map(i=>[
-      String(i.qty||''),String(i.concept||''),i.price?vMoney(i.price):'',i.amount?vMoney(i.amount):''
+      String(i.qty||''),String(i.concept||''),i.price?vUnitPrice(i.price):'',i.amount?vMoney(i.amount):''
     ]);
     const headerH=5.6,rowH=5.35;
     const room=Math.max(0,availableBottom-y-headerH);
@@ -2203,7 +2279,7 @@ function vDescription(doc,y,f){
     let cy=y;const split=x+w-24;
     const detail=[['Materiales',f.materialsAmount],['Mano de obra',f.laborAmount],['Desplazamiento',f.travelAmount],['Plus extra',f.extraAmount]];
     detail.forEach(r=>{const h=7;vBox(doc,x,cy,w,h);doc.setDrawColor(...VPDF.line);doc.line(split,cy,split,cy+h);vText(doc,r[0],x+2.5,cy+4.6,7.1);vText(doc,r[1]?vMoney(r[1]):'',x+w-2.5,cy+4.6,7.6,'bold',{align:'right'});cy+=h;});
-    const totalRows=[['TOTAL IMPORTE',vMoney(f.subtotalAmount||0),9,VPDF.greenSoft,VPDF.green],['I.V.A. '+(f.vatPercent||0)+' %',vMoney(parseNumber(f.subtotalAmount)*parseNumber(f.vatPercent)/100),8.5,null,VPDF.ink],['TOTAL FACTURA',vMoney(f.grandTotalAmount||0),10,VPDF.green,null]];
+    const totalRows=[['TOTAL IMPORTE',vMoney(f.subtotalAmount||0),9,VPDF.greenSoft,VPDF.green],['I.V.A. '+(f.vatPercent||0)+' %',vMoney(f._legacyVatAmount ?? (parseNumber(f.subtotalAmount)*parseQuantity(f.vatPercent)/100)),8.5,null,VPDF.ink],['TOTAL FACTURA',vMoney(f.grandTotalAmount||0),10,VPDF.green,null]];
     totalRows.forEach((r,idx)=>{const [lab,val,h,fill,textColor]=r;vBox(doc,x,cy,w,h,fill);doc.setDrawColor(...(idx===2?[255,255,255]:VPDF.line));doc.line(split,cy,split,cy+h);doc.setFont('helvetica','bold');doc.setFontSize(idx===2?8:7.4);doc.setTextColor(...(idx===2?[255,255,255]:(textColor||VPDF.ink)));doc.text(lab,x+2.5,cy+h/2+1.2);doc.setFontSize(idx===2?10.5:8.6);doc.text(val,x+w-2.5,cy+h/2+1.2,{align:'right'});cy+=h;});
     doc.setTextColor(...VPDF.ink);return cy;
   }
@@ -2228,10 +2304,53 @@ async function vConsentSignatures(doc,y,f,sigs){
   function formatMoneyField(field) {
     const raw = field.value.trim();
     if (!raw) return;
-    field.value = formatMoney(parseNumber(raw));
+    const number = numericInputValue(field);
+    if (!Number.isFinite(number)) return; // keep the original invalid text visible
+    field.value = field.dataset?.field === 'price' ? formatUnitPrice(number) : formatMoney(number);
   }
 
-  function parseNumber(value) {
+  // Spanish input: comma is decimal, including three or more digits. For quantities
+  // a single dot is also decimal (mobile keyboards); grouped money uses ES thousands.
+  // Reject malformed text instead of silently deleting letters or punctuation.
+  function parseLocalizedNumber(value, decimalDot = false) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+    const text = String(value ?? '').trim();
+    if (!text) return 0;
+    const clean = text.replace(/\s*€\s*$/, '').trim();
+    if (/\d\s+\d/.test(clean)) return NaN;
+    const match = clean.match(/^([+-]?)([0-9.,]+)$/);
+    if (!match) return NaN;
+    const [, sign, digits] = match;
+    let normalized;
+    const commas = (digits.match(/,/g) || []).length;
+    const dots = (digits.match(/\./g) || []).length;
+    if (commas && dots) {
+      if (digits.lastIndexOf(',') > digits.lastIndexOf('.')) {
+        if (!/^\d{1,3}(?:\.\d{3})+,\d+$/.test(digits)) return NaN;
+        normalized = digits.replace(/\./g, '').replace(',', '.');
+      } else {
+        if (!/^\d{1,3}(?:,\d{3})+\.\d+$/.test(digits)) return NaN;
+        normalized = digits.replace(/,/g, '');
+      }
+    } else if (commas === 1) {
+      if (!/^(?:\d+(?:,\d*)?|,\d+)$/.test(digits)) return NaN;
+      normalized = digits.replace(',', '.');
+    } else if (commas > 1) {
+      if (!/^\d{1,3}(?:,\d{3})+$/.test(digits)) return NaN;
+      normalized = digits.replace(/,/g, '');
+    } else if (dots === 1) {
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(digits)) return NaN;
+      if (!decimalDot && /^\d{1,3}\.\d{3}$/.test(digits) && !/^0\./.test(digits)) normalized = digits.replace('.', '');
+      else normalized = digits;
+    } else if (dots > 1) {
+      if (!/^\d{1,3}(?:\.\d{3})+$/.test(digits)) return NaN;
+      normalized = digits.replace(/\./g, '');
+    } else normalized = digits;
+    const number = Number(sign + normalized);
+    return Number.isFinite(number) ? number : NaN;
+  }
+
+  function parseLegacyNumber(value) {
     if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
     let text = String(value ?? '').trim().replace(/\s/g, '').replace(/€/g, '');
     if (!text) return 0;
@@ -2271,8 +2390,42 @@ async function vConsentSignatures(doc,y,f,sigs){
     return Number.isFinite(number) ? number : 0;
   }
 
+  function parseNumber(value) { return parseLocalizedNumber(value); }
+  function parseQuantity(value) { return parseLocalizedNumber(value, true); }
+
+  function numericInputValue(field, quantity = false) {
+    if (!field) return 0;
+    const value = quantity ? parseQuantity(field.value) : parseNumber(field.value);
+    const precisePrice = field.dataset?.field !== 'price' || !Number.isFinite(value) || Number(value.toFixed(6)) === value;
+    const valid = Number.isFinite(value) && precisePrice;
+    field.setCustomValidity?.(valid ? '' : precisePrice ? 'Introduce una cantidad válida. Usa coma para los decimales.' : 'El precio unitario admite hasta seis decimales.');
+    if (valid) field.removeAttribute?.('aria-invalid');
+    else field.setAttribute?.('aria-invalid', 'true');
+    return valid ? value : NaN;
+  }
+
+  function validateNumericFields(showError = false) {
+    const fields = [
+      ...document.querySelectorAll('#itemsBody [data-field="qty"], #itemsBody [data-field="price"], #itemsBody [data-field="amount"]'),
+      ...document.querySelectorAll('#materialsAmount, #laborAmount, #travelAmount, #extraAmount, #subtotalAmount, #vatPercent, #grandTotalAmount')
+    ];
+    let firstInvalid = null;
+    for (const field of fields) {
+      const quantity = field.dataset?.field === 'qty' || field.id === 'vatPercent';
+      if (!Number.isFinite(numericInputValue(field, quantity)) && !firstInvalid) firstInvalid = field;
+    }
+    if (firstInvalid && showError) {
+      showToast('Revisa las cantidades y los importes marcados. Usa coma para los decimales.', 'error');
+      firstInvalid.focus?.();
+    }
+    return !firstInvalid;
+  }
+
   function formatMoney(number) {
     return moneyFormatter.format(Number.isFinite(number) ? number : 0);
+  }
+  function formatUnitPrice(number) {
+    return unitPriceFormatter.format(Number.isFinite(number) ? number : 0);
   }
 
   function formatCurrency(number) {
@@ -2487,6 +2640,9 @@ async function vConsentSignatures(doc,y,f,sigs){
           localStorage.setItem(STORAGE.counters, JSON.stringify(counters));
           state.counters = counters;
         } catch (_) { /* The server still refuses duplicate numbers. Do not block offline edits. */ }
+      },
+      onSyncStatusChange() {
+        if (els.documentsModal.classList.contains('is-open')) renderDocumentsList();
       },
       snapshot() {
         return {

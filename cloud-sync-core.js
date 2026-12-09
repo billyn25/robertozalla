@@ -213,5 +213,18 @@
     return { pushed, pulled, deleted, conflicts, metadata: clone(meta) };
   }
 
-  return { emptyMetadata, normalizeMetadata, bind, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment };
+  // A cloud icon means the exact local payload was acknowledged by the cloud.
+  // Older excluded documents remain local even after the user signs in.
+  async function documentSyncStatus(input, record, hash = digest) {
+    try {
+      const meta = normalizeMetadata(input);
+      if (!meta.ownerId || !valid('document', record)) return 'local';
+      const baseline = meta.baselines[keyOf('document', record.id)];
+      if (!baseline && meta.excludedDocumentIds?.includes(record.id)) return 'local';
+      if (baseline && !baseline.deleted && baseline.hash === await hash(record)) return 'synced';
+      return 'pending';
+    } catch (_) { return 'local'; }
+  }
+
+  return { emptyMetadata, normalizeMetadata, bind, rememberDeletion, synchronize, canonical, numberOf, validateEnrollment, documentSyncStatus };
 });

@@ -7,7 +7,7 @@
   const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
   const sdkIntegrity = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
   let vendorPromise;
-  const noop = { notifyChange() {}, beforeDelete() { return true; } };
+  const noop = { notifyChange() {}, beforeDelete() { return true; }, documentStatus() { return Promise.resolve('local'); } };
 
   function safeConfig() {
     return config.enabled === true && Core && window.crypto?.subtle
@@ -227,6 +227,21 @@
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       backupFingerprint=fingerprint(snapshot);
     }
+    function closeAfterLogin() {
+      // Dialog close/keyboard dismissal can restore focus deep in the template on iOS.
+      // Return focus to the cloud control without scrolling and reset the sheet position.
+      if (panel.open) panel.close();
+      try { button.focus?.({ preventScroll: true }); } catch (_) {}
+      const top = () => {
+        window.scrollTo?.({ top: 0, left: 0, behavior: 'auto' });
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      };
+      top();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { top(); requestAnimationFrame(top); });
+      setTimeout(top, 180);
+    }
+
     async function activate() {
       if(!owner)return;
       const current=readMeta();
@@ -255,7 +270,9 @@
         if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){owner=null;suppressAuto=true;renderAccount();report('Inicia sesión de nuevo. Los documentos locales siguen intactos.');}
         else report('Sincronización pendiente · guardado local','warning');
       }finally{
-        setBusy(false); if(rerun){rerun=false;notifyChange();}
+        setBusy(false);
+        local.onSyncStatusChange?.();
+        if(rerun){rerun=false;notifyChange();}
       }
     }
     async function adoptCloud(entry) {
@@ -309,7 +326,7 @@
         }else{
           const result=await c.auth.signInWithPassword({email,password:input.value});if(result.error)throw result.error;
         }
-        await verifyOwner();await activate();renderAccount();setBusy(false);await run();panel.close();
+        await verifyOwner();await activate();renderAccount();setBusy(false);await run();closeAfterLogin();
       }catch(error){
         if(submittedMode!=='reset'&&!recovering&&client)try{await client.auth.signOut({scope:'local'});}catch(_){}
         owner=null;renderAccount();
@@ -376,9 +393,16 @@
     if(new URLSearchParams(location.search).get('nube')==='1'||String(location.hash||'').includes('type=recovery')) {
       open();
     }else{
-      open().then(()=>{if(owner&&!recovering&&panel.open)panel.close();}).catch(()=>{});
+      open().then(()=>{if(owner&&!recovering&&panel.open)closeAfterLogin();}).catch(()=>{});
     }
-    return {notifyChange,beforeDelete};
+    return {
+      notifyChange,beforeDelete,
+      documentStatus(record) {
+        try { return Core.documentSyncStatus(readMeta().data, record).then(status =>
+          status !== 'local' && conflicts.some(entry => entry.kind === 'document' && entry.id === record.id) ? 'pending' : status); }
+        catch (_) { return Promise.resolve('local'); }
+      }
+    };
   }
   window.ParteCloudUI={mount};
 })();

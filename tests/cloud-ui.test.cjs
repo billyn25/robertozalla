@@ -6,14 +6,14 @@ const Core=require('../cloud-sync-core.js');
 const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8');
 
 function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) {
-  const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0};
+  const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
   function element(tag='div') {
     return {tag,type:'',dataset:{},children:[],handlers:{},hidden:false,open:false,value:'',checked:false,textContent:'',
       append(...nodes){this.children.push(...nodes)},remove(){},replaceChildren(){this.children=[]},
       setAttribute(name,value){this[name]=value},insertAdjacentElement(_,node){if(node.id)map.set(node.id,node)},querySelectorAll(){return []},
       insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);if(node.id)map.set(node.id,node)},
       addEventListener(name,handler){this.handlers[name]=handler},showModal(){this.open=true},close(){this.open=false},
-      click(){if(this.tag==='a')calls.download++}
+      click(){if(this.tag==='a')calls.download++},focus(options){calls.focuses.push(options)}
     };
   }
   const ids=['parteCloudState','parteCloudAccount','parteCloudLogin','parteCloudWorkspace','parteCloudConsent',
@@ -44,7 +44,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true}={}) 
   };
   const window={
     PARTE_CLOUD_CONFIG:{enabled:true,registrationEnabled,url:'https://synthetic.supabase.co',publishableKey:'sb_publishable_dummy'},
-    ParteCloudCore:Core,crypto:globalThis.crypto,supabase:{createClient:()=>client},addEventListener(){}
+    ParteCloudCore:Core,crypto:globalThis.crypto,supabase:{createClient:()=>client},addEventListener(){},scrollTo(options){calls.scrolls.push(options)}
   };
   const local={snapshot:()=>({companies:[],documents:[],counters:{}}),list:kind=>kind==='document'?[{id:'old-local'}]:[],get:()=>null,replace:()=>false};
   const FakeURL={createObjectURL:()=> 'blob:synthetic',revokeObjectURL:()=>{}};
@@ -96,4 +96,12 @@ test('clear screen modes and accessible status labels',async()=>{
  await h.action('login');h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
  assert.equal(h.button.dataset.status,'connected');assert.equal(h.button['aria-label'],'Nube · Conectada');
  await h.action('logout');assert.equal(h.button.dataset.status,'signed-out');assert.equal(h.button['aria-label'],'Nube · Sin sesión');
+});
+
+test('successful sign-in closes dialog, restores focus without scrolling and resets template to top',async()=>{
+ const h=harness();await ready();h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';
+ await h.submit();
+ assert.equal(h.panel.open,false);
+ assert.deepEqual(h.calls.focuses.at(-1),{preventScroll:true});
+ assert.deepEqual(h.calls.scrolls.at(-1),{top:0,left:0,behavior:'auto'});
 });
