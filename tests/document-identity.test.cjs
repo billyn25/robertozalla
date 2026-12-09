@@ -37,3 +37,19 @@ test('carpintería is available only for RFG, fits the existing compact PDF grid
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  assert.match(html,/<label hidden><input type="checkbox" name="workCarpentry"><span>Carpintería<\/span><\/label>/);
 });
+
+test('RFG PDF label text stays within each checkbox cell without increasing compact grid height',()=>{
+ const start=app.indexOf('  function vGroup('), fn=app.slice(start,app.indexOf('\n  }',start)+4);
+ const render=Function('items',`const drawn=[]; let currentSize=0;const doc={setFont(){},setFontSize(s){currentSize=s},getTextWidth(text){return text.length*currentSize*.3}};
+ const vBox=()=>{},vLabel=()=>{},vCheck=()=>{},vText=(doc,text,x,y,size)=>drawn.push({text,x,y,size,width:text.length*size*.3});
+ ${fn}
+ return {height:vGroup(doc,100,30,95,'Tipo de trabajo',items,{},true),drawn};`);
+ const source=app.slice(app.indexOf('  const RFG_RENOVATION_WORK_TYPES'),app.indexOf('  const ELECTRONICS_WORK_TYPES'));
+ const items=Function(source+';return RFG_WORK_TYPES;')();
+ const result=render(items);assert.equal(result.height,22.9);assert.equal(result.drawn.length,14);
+ for (const [i,label] of result.drawn.entries()) {
+  const col=i%3, cellEnd=100+2.5+(col+1)*((95-4)/3);
+  assert.ok(label.x+label.width<=cellEnd-1.19,label.text);
+  assert.ok(label.y<30+22.9,label.text);
+ }
+});

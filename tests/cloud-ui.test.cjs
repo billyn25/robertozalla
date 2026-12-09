@@ -56,7 +56,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
   const action=async name=>panel.handlers.click({target:{closest:()=>({dataset:{action:name}})}});
   const submit=async()=>login.handlers.submit({preventDefault(){}});
-  return {instance,button,panel,login,action,submit,map,storage,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud};
+  return {instance,button,panel,login,action,submit,map,storage,writes,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud};
 }
 
 const ready=()=>new Promise(r=>setImmediate(r));
@@ -155,4 +155,13 @@ test('cloud stylesheet loads before body and closed dialog has immediate hide ru
  assert.match(html.slice(0,html.indexOf('<body>')),/<link rel="stylesheet" href="cloud-sync\.css\?v=7">/);
  assert.match(html.slice(0,html.indexOf('<body>')),/#parteCloudPanel:not\(\[open\]\)\{display:none!important\}/);
  assert.doesNotMatch(source,/stylesheet=document\.createElement\('link'\)/);
+});
+
+test('account hides manual backup download but retains internal conflict backup',async()=>{
+ const h=harness();assert.doesNotMatch(h.panel.innerHTML,/Descargar copia local|data-action="backup"/);
+ const conflict=await conflictFixture();const box=conflict.map.get('parteCloudConflicts');
+ await findText(box,'Comparar copias').handlers.click();await findText(box,'Conservar la de nube').handlers.click();
+ assert.equal(conflict.profile().phone,'222');assert.equal(conflict.calls.write,0);
+ const backup=[...conflict.writes].find(([key])=>key.includes('.review-backup.company.'));
+ assert.ok(backup);const saved=JSON.parse(backup[1]);assert.equal(saved.device.phone,'111');assert.equal(saved.cloud.phone,'222');
 });

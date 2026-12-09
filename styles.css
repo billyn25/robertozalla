@@ -2638,34 +2638,53 @@ body.pdf-export input[type="date"]::-webkit-calendar-picker-indicator{display:no
   object-fit: contain;
 }
 
+/* RFG: two readable columns; labels cannot force the checkbox beyond its cell. */
 .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  min-height: 27.4mm;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 2px 8px !important;
+  min-width: 0;
+  min-height: 0;
 }
-
+.paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label {
+  grid-template-columns: minmax(0, 1fr) 5mm !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 5mm !important;
+  column-gap: 3px !important;
+}
+.paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label > span {
+  min-width: 0 !important;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  line-height: 1.2 !important;
+  font-size: 8px !important;
+}
+.paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label > input[type="checkbox"] {
+  justify-self: center !important;
+  width: 3.4mm !important;
+  height: 3.4mm !important;
+  margin: 0 !important;
+}
 @media screen and (max-width: 760px) {
   .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) {
-    gap: 2px !important;
-    min-height: 144px;
+    gap: 5px !important;
   }
-
   .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label {
-    grid-template-columns: minmax(0, 1fr) 15px !important;
-    gap: 2px !important;
-    height: 26px !important;
-    min-height: 26px !important;
-    padding: 2px 3px !important;
+    grid-template-columns: minmax(0, 1fr) 20px !important;
+    gap: 4px !important;
+    min-height: 42px !important;
+    padding: 5px 6px !important;
   }
-
+  .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label > span {
+    font-size: 9px !important;
+    height: auto !important;
+  }
   .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) > label > input[type="checkbox"] {
-    width: 14px !important;
-    height: 14px !important;
-  }
-}
-
-@media screen and (max-width: 360px) {
-  .paper .check-list:has(> label:not([hidden]) > [name="workRenovation"]) {
-    min-height: 142px;
+    width: 18px !important;
+    height: 18px !important;
   }
 }
 

@@ -2141,7 +2141,15 @@
       const cx=x+2.5+col*((w-(compact?4:0))/columns);
       const cy=y+(compact?8.4+row*2.9:10.4+row*4);
       vCheck(doc,cx,cy-(compact?2:2.5),!!f[it[0]],compact?2.3:3);
-      vText(doc,it[1],cx+(compact?3.5:5),cy,compact?6:7.1);
+      let size=compact?6:7.1;
+      const labelOffset=compact?3.5:5;
+      if(compact){
+        doc.setFont('helvetica','normal');doc.setFontSize(size);
+        const available=(w-4)/columns-labelOffset-1.2;
+        const measured=doc.getTextWidth(it[1]);
+        if(measured>available) size*=available/measured;
+      }
+      vText(doc,it[1],cx+labelOffset,cy,size);
     });
     return h;
   }
