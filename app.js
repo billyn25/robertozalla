@@ -1968,6 +1968,9 @@
       }
       delete copy.issuerSnapshot; // a duplicate is a new document with the current issuer
       copy.fields.documentNumber = '';
+      // Una copia es un documento nuevo, nunca hereda el consentimiento ni las firmas.
+      copy.signatures = { clientSignature: '', technicianSignature: '' };
+      Object.assign(copy.fields, { waivesEstimate: false, repairAccepted: false, acceptedEstimateNumber: '' });
       copy.updatedAt = new Date().toISOString();
       hydrateDocument(copy, null);
       closeModal(els.documentsModal);
