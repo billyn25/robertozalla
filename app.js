@@ -2059,7 +2059,7 @@
 
   // Opt-in remote authorization; PDF normal and the historical signature fields
   // remain untouched. Evidence is associated with a frozen document version.
-  let firmaChoice=null, firmaGeneration=0, firmaBusy=false, firmaPoll=null, firmaNewLink='', firmaRetry=null;
+  let firmaChoice=null, firmaGeneration=0, firmaBusy=false, firmaPoll=null, firmaNewLink='', firmaRetry=null, firmaLinkId=null, firmaRefreshing=false;
   const firmaEl=id=>document.getElementById(id);
   const F=()=>window.ParteFirma;
   function firmaRecord(){
@@ -2071,6 +2071,9 @@
   function firmaCompany(record){return originalIssuer(record)||state.companies.find(c=>c.id===record.companyId);}
   async function firmaVersion(record,company){return F().digest(window.ParteCloudCore.canonical({record,company}));}
   function firmaMessage(s){firmaEl('firmaOwnerStatus').textContent=s||'';}
+  function clearFirmaLink(){firmaNewLink='';firmaLinkId=null;firmaEl('firmaLink').value='';firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaLinkDetails').open=false;}
+  function firmaHelp(s){firmaEl('firmaOwnerHelp').textContent=s;}
+  function firmaStatus(kind,s){firmaEl('firmaOwnerStatus').dataset.state=kind;firmaMessage(s);}
   function firmaActive(gen){return firmaGeneration===gen&&firmaEl('pdfChoiceModal').classList.contains('is-open');}
   function firmaAllowed(){return typeof cloudSync.signatureRpc==='function'&&Boolean(F())&&Boolean(cloudSync.signatureAvailable?.());}
   function selectPdfChoice(choice){
@@ -2079,7 +2082,7 @@
   }
   function hideFirmaChoice(notify=false){
     const wasOpen=!firmaEl('firmaOwnerPanel').hidden;
-    clearInterval(firmaPoll);firmaGeneration++;firmaNewLink='';firmaRetry=null;
+    clearInterval(firmaPoll);firmaGeneration++;clearFirmaLink();firmaRetry=null;firmaRefreshing=false;
     firmaEl('pdfChoiceSign').hidden=true;firmaEl('pdfChoiceOptions').classList.add('firma-single');
     firmaEl('firmaOwnerPanel').hidden=true;firmaEl('firmaSharePanel').hidden=true;
     firmaEl('firmaLink').value='';firmaEl('firmaHistory').replaceChildren();firmaMessage('');
@@ -2103,8 +2106,8 @@
       return;
     }
     firmaEl('pdfChoiceSign').hidden=false;firmaEl('pdfChoiceOptions').classList.remove('firma-single');selectPdfChoice(null);
-    firmaChoice={id,button};firmaGeneration++;firmaNewLink='';firmaRetry=null;
-    clearInterval(firmaPoll);firmaEl('firmaOwnerPanel').hidden=true;firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaLink').value='';firmaEl('firmaHistory').replaceChildren();firmaMessage('');
+    firmaChoice={id,button};firmaGeneration++;clearFirmaLink();firmaRetry=null;firmaRefreshing=false;
+    clearInterval(firmaPoll);firmaEl('firmaCreate').hidden=false;firmaEl('firmaCreate').disabled=true;firmaEl('firmaRefresh').hidden=true;firmaEl('firmaIssueNotice').hidden=true;firmaEl('firmaOwnerPanel').hidden=true;firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaLink').value='';firmaEl('firmaHistory').replaceChildren();firmaMessage('');
     const fields=row?.fields||serializeDocument().fields;
     firmaEl('pdfChoiceLabel').textContent=[fields.documentType,fields.documentNumber].filter(Boolean).join(' · ');
     openModal(firmaEl('pdfChoiceModal'));
@@ -2124,7 +2127,7 @@
           if(result){const company=firmaCompany(entry.record);if(!company){category='unknown';}else{
             const same=result.document_version===await firmaVersion(entry.record,company);if(!valid())return;
             category=same?result.status:'old';entry.badge.textContent=(result.status==='accepted'?'✓ Firmado · '+F().time(result.accepted_at):'Pendiente de firma')+(same?'':' · versión anterior');
-            entry.badge.hidden=false;entry.badge.dataset.status=category;
+            entry.badge.hidden=false;entry.badge.dataset.status=category;entry.badge.textContent+=' · Ver firma ›';
           }}else{entry.badge.hidden=true;entry.badge.textContent='';delete entry.badge.dataset.status;}
           if(category==='unknown'){entry.badge.hidden=true;entry.badge.textContent='';}
           entry.card.hidden=filter!=='all'&&category!==filter;if(!entry.card.hidden)shown++;
@@ -2140,36 +2143,42 @@
     const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',fn);return b;
   }
   async function refreshFirma(gen=firmaGeneration){
-    if(!firmaActive(gen)||firmaEl('firmaOwnerPanel').hidden||firmaBusy)return;
-    const record=firmaRecord();
-    const create=firmaEl('firmaCreate');create.disabled=false;
-    create.textContent=record?'Generar enlace privado':'Guardar y generar enlace';
+    if(!firmaActive(gen)||firmaEl('firmaOwnerPanel').hidden||firmaBusy||firmaRefreshing)return;
+    const record=firmaRecord(),create=firmaEl('firmaCreate'),refresh=firmaEl('firmaRefresh');
     if(!firmaAllowed()){hideFirmaChoice(true);return;}
-    if(!record){firmaMessage('Primero se guardará esta versión para solicitar su firma.');return;}
-    if(record.signatures?.clientSignature||record.fields?.repairAccepted){firmaMessage('El documento ya tiene una aceptación o firma presencial. No se sustituirá.');create.disabled=true;return;}
+    refresh.hidden=true;create.disabled=true;
+    if(!record){clearFirmaLink();firmaStatus('new','Documento pendiente de guardar');firmaHelp('Guarda esta versión para preparar un enlace de firma.');create.hidden=false;create.textContent='Guardar y preparar enlace';create.disabled=false;return;}
+    if(record.signatures?.clientSignature||record.fields?.repairAccepted){clearFirmaLink();firmaStatus('accepted','Este documento ya tiene una firma presencial');firmaHelp('No se sustituirá la aceptación existente.');create.hidden=true;return;}
+    firmaRefreshing=true;
+    if(!firmaEl('firmaOwnerStatus').textContent)firmaStatus('loading','Consultando estado de firma…');
     try{
       const company=firmaCompany(record);if(!company)throw Error('Falta la empresa original.');
-      const version=await firmaVersion(record,company);
-      const rows=await cloudSync.signatureRpc('list',{p_document_id:record.id});
+      const version=await firmaVersion(record,company),rows=await cloudSync.signatureRpc('list',{p_document_id:record.id});
       if(!firmaActive(gen)||!firmaRecord()||firmaRecord().id!==record.id||firmaBusy)return;
-      const list=firmaEl('firmaHistory');list.replaceChildren();
       if(!Array.isArray(rows))throw Error('No se pudo consultar la firma.');
+      const list=firmaEl('firmaHistory');list.replaceChildren();
       const accepted=rows.find(r=>r.document_version===version&&r.status==='accepted');
       const pending=rows.find(r=>r.document_version===version&&r.status==='pending');
-      firmaMessage(accepted?'✓ Autorizado · '+F().time(accepted.accepted_at):pending?'Pendiente de firma':'Esta versión todavía no está firmada');
-      create.disabled=!!accepted;
+      const active=rows.find(r=>r.status==='pending');
+      if(firmaLinkId&&(!pending||pending.id!==firmaLinkId||accepted))clearFirmaLink();
+      const canShare=!!firmaNewLink&&!!pending&&pending.id===firmaLinkId;firmaEl('firmaSharePanel').hidden=!canShare;
+      create.hidden=!!accepted||canShare;create.disabled=!!accepted||canShare;
+      if(accepted){firmaStatus('accepted','✓ Autorizado · '+F().time(accepted.accepted_at));firmaHelp('El cliente ha firmado esta versión. Descarga el documento firmado.');}
+      else if(pending){firmaStatus('pending','Pendiente de firma');firmaHelp(canShare?'El enlace está preparado. Compártelo con el cliente.':'Hay un enlace activo. Si necesitas otro, el anterior dejará de funcionar.');create.textContent='Sustituir enlace';}
+      else if(active){firmaStatus('old','Esta versión todavía no está firmada');firmaHelp('Hay un enlace pendiente de una versión anterior. Si preparas uno nuevo, ese enlace se anulará.');create.textContent='Preparar nuevo enlace';}
+      else{firmaStatus('new','Esta versión todavía no está firmada');firmaHelp('El cliente podrá revisar y firmar una copia de este documento sin iniciar sesión.');create.textContent='Preparar enlace para el cliente';}
       for(const row of rows.filter(r=>r.status==='accepted'||r.status==='pending')){
-        const section=document.createElement('div');section.className='firma-history-row';const caption=document.createElement('strong');
-        caption.textContent=F().statusLabel(row.status)+(row.document_version===version?'':' · versión anterior')+' · '+F().time(row.accepted_at||row.created_at);
-        section.append(caption);
-        if(row.status==='accepted')section.append(firmaButton('PDF autorizado',()=>void downloadFirma(row.id,true,gen)),firmaButton('PDF original',()=>void downloadFirma(row.id,false,gen)));
-        else section.append(firmaButton('Anular enlace',async()=>{if(!firmaActive(gen)||firmaBusy||!confirm('¿Anular este enlace sin firmar?'))return;
+        const section=document.createElement('div');section.className='firma-history-row';section.dataset.status=row.status;const caption=document.createElement('strong');
+        caption.textContent=row.document_version===version?(row.status==='accepted'?'Copias del documento':'Enlace activo hasta '+F().time(row.expires_at)):F().statusLabel(row.status)+' · versión anterior · '+F().time(row.accepted_at||row.created_at);section.append(caption);
+        if(row.status==='accepted'){const signed=firmaButton('PDF autorizado',()=>void downloadFirma(row.id,true,gen));signed.className='firma-download-signed';signed.textContent='Descargar firmado';signed.setAttribute('aria-label','PDF autorizado');section.append(signed,firmaButton('PDF original',()=>void downloadFirma(row.id,false,gen)));}
+        else section.append(firmaButton('Anular enlace',async()=>{if(!firmaActive(gen)||firmaBusy||!confirm('¿Anular este enlace sin firmar? El cliente ya no podrá usarlo.'))return;
           firmaBusy=true;
-          try{const canceled=await cloudSync.signatureRpc('cancel',{p_id:row.id});if(!canceled){showToast('El enlace ya no está pendiente. Comprueba su estado.','error');return;}firmaNewLink='';firmaEl('firmaLink').value='';firmaEl('firmaSharePanel').hidden=true;}catch(e){showToast(e.message,'error');}finally{firmaBusy=false;await refreshFirma(gen);}
+          try{const canceled=await cloudSync.signatureRpc('cancel',{p_id:row.id});if(!canceled){showToast('El enlace ya no está pendiente. Comprueba su estado.','error');return;}clearFirmaLink();}catch(e){showToast(e.message,'error');}finally{firmaBusy=false;await refreshFirma(gen);}
         }));
         list.append(section);
       }
-    }catch(error){showFirmaError(error,gen);}
+    }catch(error){if(firmaActive(gen)){create.disabled=true;refresh.hidden=false;firmaEl('firmaSharePanel').hidden=true;showFirmaError(error,gen);}}
+    finally{if(gen===firmaGeneration)firmaRefreshing=false;}
   }
   async function downloadFirma(id,signed,gen){
     if(firmaBusy||!firmaActive(gen))return;
@@ -2182,9 +2191,10 @@
     finally{firmaBusy=false;}
   }
   async function issueFirma(){
-    if(firmaBusy||!firmaAllowed())return;
+    if(firmaBusy||firmaRefreshing||!firmaAllowed())return;
     const gen=firmaGeneration,create=firmaEl('firmaCreate');
-    firmaBusy=true;create.disabled=true;
+    if(create.hidden||create.disabled)return;
+    firmaBusy=true;create.disabled=true;firmaEl('firmaIssueNotice').hidden=true;
     try{
       if(!firmaRecord()&&!firmaChoice?.id){saveCurrentDocument();}
       const record=firmaRecord();
@@ -2192,6 +2202,10 @@
       if(record.signatures?.clientSignature||record.fields?.repairAccepted)throw Error('Este documento ya tiene firma o aceptación presencial.');
       const company=firmaCompany(record);if(!company)throw Error('Falta la empresa original.');
       const version=await firmaVersion(record,company);
+      const existing=await cloudSync.signatureRpc('list',{p_document_id:record.id});
+      if(!Array.isArray(existing)||!firmaActive(gen))throw Error('No se pudo comprobar el estado de firma.');
+      if(existing.some(row=>row.document_version===version&&row.status==='accepted')){firmaStatus('accepted','Esta versión ya está firmada');return;}
+      if(existing.some(row=>row.status==='pending')&&!confirm('Hay un enlace pendiente. Si continúas, el enlace anterior dejará de funcionar. ¿Preparar otro enlace?'))return;
       let retry=firmaRetry;
       if(!retry||retry.version!==version||retry.id!==record.id){
         const copy=structuredClone(record);
@@ -2210,17 +2224,18 @@
       const result=await cloudSync.signatureRpc('issue',retry.params);
       if(!result||result.pdf_hash!==retry.pdfHash||result.document_version!==version||result.status!=='pending')throw Error('No se confirmó el enlace. Revisa el estado.');
       if(!firmaActive(gen))return;
-      firmaNewLink=F().link(retry.raw);firmaRetry=null;
+      firmaNewLink=F().link(retry.raw);firmaLinkId=result.id;firmaRetry=null;
       firmaEl('firmaLink').value=firmaNewLink;firmaEl('firmaSharePanel').hidden=false;
       firmaMessage('Pendiente de firma. Copia o comparte el enlace privado.');
-    }catch(e){showFirmaError(e,gen);}
-    finally{firmaBusy=false;if(firmaActive(gen)){create.disabled=false;if(firmaNewLink)await refreshFirma(gen);}}
+    }catch(e){if(firmaActive(gen)){firmaEl('firmaIssueNotice').hidden=false;firmaEl('firmaIssueNotice').textContent=e?.message||'No se pudo preparar el enlace. Vuelve a intentarlo.';showFirmaError(e,gen);}}
+    finally{firmaBusy=false;if(firmaActive(gen))await refreshFirma(gen);}
   }
   function bindSignatureChoice(){
     firmaEl('pdfChoiceNormal').addEventListener('click',()=>{
       if(firmaBusy)return;selectPdfChoice('normal');const target=firmaChoice;closeModal(firmaEl('pdfChoiceModal'));
       if(target?.id)void exportSavedDocumentPdf(target.id,target.button);else void exportPdf();
     });
+    firmaEl('firmaRefresh').addEventListener('click',()=>void refreshFirma());
     firmaEl('pdfChoiceSign').addEventListener('click',()=>{
       if(!firmaAllowed()){hideFirmaChoice(true);return;}
       selectPdfChoice('sign');firmaEl('firmaOwnerPanel').hidden=false;clearInterval(firmaPoll);void refreshFirma();
@@ -2228,9 +2243,9 @@
     });
     window.addEventListener('offline',()=>{if(firmaEl('pdfChoiceModal').classList.contains('is-open'))hideFirmaChoice(true);});
     firmaEl('firmaCreate').addEventListener('click',()=>void issueFirma());
-    firmaEl('firmaCopy').addEventListener('click',async()=>{if(!firmaNewLink)return;try{await navigator.clipboard.writeText(firmaNewLink);showToast('Enlace copiado.');}catch(_){firmaEl('firmaLink').select();showToast('Selecciona y copia el enlace.');}});
+    firmaEl('firmaCopy').addEventListener('click',async()=>{if(!firmaNewLink)return;try{await navigator.clipboard.writeText(firmaNewLink);showToast('Enlace copiado.');}catch(_){firmaEl('firmaLinkDetails').open=true;firmaEl('firmaLink').select();showToast('Selecciona y copia el enlace.');}});
     firmaEl('firmaShareLink').addEventListener('click',async()=>{if(!firmaNewLink)return;try{if(navigator.share){await navigator.share({text:'Te envío el documento para revisar, aceptar y firmar.',url:firmaNewLink});}
-      else {await navigator.clipboard.writeText(firmaNewLink);showToast('Enlace copiado. Pégalo en WhatsApp.');}}catch(e){if(e.name!=='AbortError'){firmaEl('firmaLink').select();showToast('Copia el enlace y envíalo a tu cliente.');}}});
+      else {await navigator.clipboard.writeText(firmaNewLink);showToast('Enlace copiado. Pégalo en WhatsApp.');}}catch(e){if(e.name!=='AbortError'){firmaEl('firmaLinkDetails').open=true;firmaEl('firmaLink').select();showToast('Copia el enlace y envíalo a tu cliente.');}}});
   }
 
   // History export is deliberately independent of the live editor and its draft/identity.
@@ -3016,7 +3031,7 @@ async function vConsentSignatures(doc,y,f,sigs){
   function closeModal(modal) {
     if (!modal) return;
     if(modal.id==='documentsModal'){clearInterval(historyPoll);historyPoll=null;historyGeneration++;historyEntries=[];historyBusy=false;}
-    if(modal.id==='pdfChoiceModal'){clearInterval(firmaPoll);firmaGeneration++;firmaNewLink='';firmaRetry=null;firmaEl('firmaLink').value='';firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaHistory').replaceChildren();firmaMessage('');}
+    if(modal.id==='pdfChoiceModal'){clearInterval(firmaPoll);firmaGeneration++;clearFirmaLink();firmaRetry=null;firmaRefreshing=false;firmaEl('firmaLink').value='';firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaHistory').replaceChildren();firmaMessage('');}
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
     if (!document.querySelector('.modal.is-open')) document.body.classList.remove('modal-open');

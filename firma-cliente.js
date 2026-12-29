@@ -5,8 +5,8 @@
  const signatureDialog=$('signatureDialog');let draftInk=false,activePointer=null,savedSignature='',savedPixels=null;
  function reset(){ctx.clearRect(0,0,c.width,c.height);ink=false;draftInk=false;drawing=false;activePointer=null;savedSignature='';savedPixels=null;update();}
  function update(){const ready=!!detail&&detail.status==='pending'&&ink&&$('signer').value.trim().length>=2;
-  $('accept').disabled=!ready||form.dataset.busy==='yes';$('acceptHint').hidden=!!ready;
-  $('startSignature').disabled=form.dataset.busy==='yes';$('startSignature').textContent=ink?'✓ Firma añadida · Editar':'✍ Firmar';$('startSignature').classList.toggle('has-signature',ink);$('signatureInfo').textContent=ink?'Firma guardada. Puedes editarla antes de aceptar.':'Aún no has añadido tu firma.';
+  $('accept').disabled=!ready||form.dataset.busy==='yes';$('acceptHint').hidden=!!ready;$('acceptHint').textContent=!$('signer').value.trim()?'Escribe tu nombre y pulsa Firmar para continuar.':$('signer').value.trim().length<2?'Escribe tu nombre completo.':!ink?'Pulsa Firmar para continuar.':'';
+  $('startSignature').disabled=form.dataset.busy==='yes';$('startSignature').textContent=ink?'✓ Firma añadida · Editar':'Firmar';$('startSignature').classList.toggle('has-signature',ink);$('signatureInfo').textContent=ink?'Firma guardada. Puedes editarla antes de aceptar.':'Pulsa Firmar para abrir el recuadro.';
   $('saveSignature').disabled=!draftInk||drawing;
  }
  function point(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];}
@@ -32,15 +32,17 @@
  }
  async function getPreview(){if(!previewPromise)previewPromise=viewer().then(async lib=>{previewDoc=await lib.getDocument({data:pdfBytes.slice(),isEvalSupported:false,useSystemFonts:true,useWasm:false,disableFontFace:false}).promise;return previewDoc;}).catch(e=>{previewPromise=null;throw e;});return previewPromise;}
  async function renderPage(number){
-  const gen=++renderGeneration;$('previewStatus').textContent='Preparando vista previa…';$('pageControls').hidden=true;$('openPdf').disabled=true;
+  const gen=++renderGeneration;$('previewStatus').textContent='Preparando vista previa…';$('pageControls').hidden=true;$('zoomPreview').hidden=true;$('openPdf').disabled=true;
   try{const doc=await getPreview();if(gen!==renderGeneration)return;page=Math.max(1,Math.min(doc.numPages,number));const p=await doc.getPage(page);if(gen!==renderGeneration)return;
-   const vp0=p.getViewport({scale:1}),width=Math.max(250,$('previewPage').clientWidth||320),scale=Math.min(2.5,width*Math.min(devicePixelRatio||1,2)/vp0.width),vp=p.getViewport({scale});const canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);canvas.setAttribute('aria-label','Página '+page+' de '+doc.numPages);
-   await p.render({canvasContext:canvas.getContext('2d'),canvas,viewport:vp}).promise;if(gen!==renderGeneration)return;$('previewPage').replaceChildren(canvas);$('pageNumber').textContent=page+' / '+doc.numPages;$('prevPage').disabled=page===1;$('nextPage').disabled=page===doc.numPages;$('pageControls').hidden=doc.numPages===1;$('previewStatus').textContent='Página '+page+' de '+doc.numPages;
+   const vp0=p.getViewport({scale:1}),width=Math.max(250,$('previewPage').clientWidth||320),zoom=$('previewPage').classList.contains('is-zoomed')?1.8:1,scale=Math.min(3,width*zoom*Math.min(devicePixelRatio||1,2)/vp0.width),vp=p.getViewport({scale});const canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);canvas.setAttribute('aria-label','Página '+page+' de '+doc.numPages);
+   await p.render({canvasContext:canvas.getContext('2d'),canvas,viewport:vp}).promise;if(gen!==renderGeneration)return;$('previewPage').replaceChildren(canvas);$('pageNumber').textContent=page+' / '+doc.numPages;$('prevPage').disabled=page===1;$('nextPage').disabled=page===doc.numPages;$('pageControls').hidden=doc.numPages===1;$('previewStatus').textContent='Página '+page+' de '+doc.numPages+($('previewPage').classList.contains('is-zoomed')?' · Desliza para ver el resto':'');$('zoomPreview').hidden=false;
   }catch(e){if(gen===renderGeneration){$('previewStatus').textContent='No se pudo mostrar la vista previa. Pulsa Descargar para revisarlo.';$('previewPage').replaceChildren();}}
   finally{if(gen===renderGeneration)$('openPdf').disabled=false;}
  }
  function documentLabel(){return detail?.document_type==='Presupuesto'?'presupuesto':'documento';}
- function closePreview(){renderGeneration++;$('preview').hidden=true;$('openPdf').setAttribute('aria-expanded','false');$('openPdf').disabled=false;$('openPdf').textContent='Ver '+documentLabel();}
+ function setZoom(zoom){$('previewPage').classList.toggle('is-zoomed',zoom);$('zoomPreview').setAttribute('aria-pressed',String(zoom));$('zoomPreview').textContent=zoom?'Reducir':'Ampliar';if(!zoom)$('previewPage').scrollLeft=0;}
+ $('zoomPreview').onclick=()=>{setZoom($('zoomPreview').getAttribute('aria-pressed')!=='true');void renderPage(page);};
+ function closePreview(){setZoom(false);renderGeneration++;$('preview').hidden=true;$('openPdf').setAttribute('aria-expanded','false');$('openPdf').disabled=false;$('openPdf').textContent='Ver '+documentLabel();}
  $('openPdf').onclick=()=>{if(!$('preview').hidden){closePreview();return;}if(!pdfBytes)return;$('preview').hidden=false;$('openPdf').setAttribute('aria-expanded','true');$('openPdf').textContent='Ocultar '+documentLabel();void renderPage(page);};
  $('closePreview').onclick=closePreview;$('prevPage').onclick=()=>void renderPage(page-1);$('nextPage').onclick=()=>void renderPage(page+1);
  async function request(name,body){
@@ -52,16 +54,16 @@
   if(!result){$('subtitle').textContent='Este enlace ya no está disponible.';message('Pide al instalador un nuevo enlace.');return;}
   const bytes=await F.checkPdf(result);detail=result;if(!pdfBytes){pdfBytes=bytes;pdfUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));}
   $('openPdf').textContent='Ver '+documentLabel();$('signedDownload').textContent='Descargar '+documentLabel()+' firmado';$('downloadOriginal').href=pdfUrl;$('downloadOriginal').download=F.fileName(result);
-  $('documentTitle').textContent=result.document_type+' · '+result.document_number;$('subtitle').textContent='Revisa el '+documentLabel()+' antes de aceptarlo.';$('expiry').textContent='Enlace disponible hasta '+F.time(result.expires_at);$('document').hidden=false;
-  if(result.status==='accepted'){form.hidden=true;$('accepted').hidden=false;$('acceptedDetails').textContent='Firmado por '+result.signer+(result.signer_dni?' · DNI/NIE indicado: '+result.signer_dni:'')+' · '+F.time(result.accepted_at);$('subtitle').textContent='La autorización está guardada correctamente.';reset();message('');return;}
+  $('documentTitle').textContent=result.document_type+' · '+result.document_number;$('pageTitle').textContent='Revisar y firmar';$('subtitle').textContent='Revisa el '+documentLabel()+' antes de aceptarlo.';$('expiry').textContent='Enlace disponible hasta '+F.time(result.expires_at);$('document').hidden=false;
+  if(result.status==='accepted'){form.hidden=true;$('accepted').hidden=false;$('document').classList.add('is-accepted');$('pageTitle').textContent='Firma completada';$('acceptedTitle').textContent='✓ '+(documentLabel()==='presupuesto'?'Presupuesto firmado':'Documento firmado');$('acceptedDetails').textContent='Firmado por '+result.signer+(result.signer_dni?' · DNI/NIE indicado: '+result.signer_dni:'')+' · '+F.time(result.accepted_at);$('subtitle').textContent='Tu aceptación se ha registrado correctamente.';reset();message('');$('acceptedTitle').setAttribute('tabindex','-1');$('acceptedTitle').focus({preventScroll:true});window.scrollTo(0,0);return;}
   if(result.status!=='pending')throw Error('El documento no está pendiente de autorización.');
-  $('consent').textContent=result.consent;form.hidden=false;update();
+  $('document').classList.remove('is-accepted');$('consent').textContent=result.consent;form.hidden=false;update();
  }
  form.addEventListener('submit',e=>e.preventDefault());
- $('accept').addEventListener('click',async()=>{if(!detail||detail.status!=='pending'||!ink||!savedSignature||signatureDialog.open||form.dataset.busy==='yes'||!form.reportValidity())return;form.dataset.busy='yes';update();message('Guardando tu autorización…');
+ $('accept').addEventListener('click',async()=>{if(!detail||detail.status!=='pending'||!ink||!savedSignature||signatureDialog.open||form.dataset.busy==='yes'||!form.reportValidity())return;form.dataset.busy='yes';$('accept').textContent='Guardando aceptación…';update();message('Guardando tu autorización…');
   try{const result=await request('parte_firma_accept',{p_token:raw,p_pdf_hash:detail.pdf_hash,p_signer:$('signer').value.trim(),p_dni:$('signerDni').value.trim()||null,p_signature:savedSignature});if(!result||result.status!=='accepted')throw Error('El enlace ha caducado o se ha anulado.');await show(result);}
   catch(error){message(error.message||'No se pudo guardar.');}
-  finally{form.dataset.busy='no';update();}
+  finally{form.dataset.busy='no';$('accept').textContent='Aceptar y firmar';update();}
  });
  $('signedDownload').onclick=async()=>{if(!detail)return;$('signedDownload').disabled=true;try{message('Preparando copia autorizada…');F.download(await F.signedPdf(detail),F.fileName(detail,true));message('');}catch(e){message(e.message+' Tu firma sigue guardada. Puedes volver a intentarlo.');}finally{$('signedDownload').disabled=false;}};
  // Keep blob URLs valid through Safari's PDF viewer and back/forward cache; the browser releases them when the document is destroyed.

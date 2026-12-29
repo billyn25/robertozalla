@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Firmar documento</title><link rel="stylesheet" href="/firma-cliente.css?v=4"></head>
-<body><main><header><span class="marca">PARTE DIGITAL</span><h1>Firma del cliente</h1><p id="subtitle">Cargando el documento privado…</p></header>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Firmar documento</title><link rel="stylesheet" href="/firma-cliente.css?v=5"></head>
+<body><main><header><span class="marca">PARTE DIGITAL</span><h1 id="pageTitle">Revisar y firmar</h1><p id="subtitle">Cargando el documento privado…</p></header>
 <div id="loading" role="status"><span class="spinner" aria-hidden="true"></span> Preparando documento…</div><p id="message" role="status" aria-live="polite"></p><button id="retry" class="secondary" type="button" hidden>Volver a intentar</button>
-<section id="document" hidden><div class="summary"><strong id="documentTitle"></strong><p id="expiry"></p><button type="button" id="openPdf" aria-expanded="false" aria-controls="preview">Ver presupuesto</button><a id="downloadOriginal" download>Descargar</a><div id="preview" hidden><p id="previewStatus" role="status"></p><div id="previewPage" aria-label="Vista previa del documento"></div><nav id="pageControls" hidden aria-label="Páginas del PDF"><button type="button" id="prevPage">‹ Anterior</button><span id="pageNumber"></span><button type="button" id="nextPage">Siguiente ›</button></nav><button type="button" class="secondary" id="closePreview">Cerrar vista previa</button></div><p class="muted">Puedes revisar el documento aquí mismo o descargar una copia.</p></div>
-<form id="acceptForm" hidden>
+<section id="document" hidden><div class="summary"><strong id="documentTitle"></strong><p id="expiry"></p><div class="doc-actions"><button type="button" id="openPdf" aria-expanded="false" aria-controls="preview">Ver presupuesto</button><a id="downloadOriginal" download>Descargar</a></div><div id="preview" hidden><div class="preview-toolbar"><p id="previewStatus" role="status"></p><button type="button" id="zoomPreview" aria-pressed="false" hidden>Ampliar</button></div><div id="previewPage" aria-label="Vista previa del documento"></div><nav id="pageControls" hidden aria-label="Páginas del PDF"><button type="button" id="prevPage">‹ Anterior</button><span id="pageNumber"></span><button type="button" id="nextPage">Siguiente ›</button></nav><button type="button" class="secondary" id="closePreview">Cerrar vista previa</button></div></div>
+<form id="acceptForm" hidden><h2 class="section-title">Tus datos y firma</h2>
 <label for="signer">Nombre y apellidos</label><input id="signer" name="signer" maxlength="120" minlength="2" autocomplete="name" required>
-<label for="signerDni">DNI/NIE <span class="muted">(opcional)</span></label><input id="signerDni" name="signerDni" maxlength="20" pattern="[A-Za-z0-9 \-]{3,20}" autocomplete="off" autocapitalize="characters" placeholder="Solo si deseas indicarlo">
-<label for="startSignature">Firma del cliente</label><button type="button" class="signature-start" id="startSignature" aria-haspopup="dialog" aria-controls="signatureDialog">✍ Firmar</button><p id="signatureInfo" class="muted" role="status">Aún no has añadido tu firma.</p>
+<label for="signerDni">DNI/NIE <span class="muted">(opcional)</span></label><input id="signerDni" name="signerDni" maxlength="20" pattern="[A-Za-z0-9 \-]{3,20}" autocomplete="off" autocapitalize="characters">
+<label for="startSignature">Firma del cliente</label><button type="button" class="signature-start" id="startSignature" aria-haspopup="dialog" aria-controls="signatureDialog">Firmar</button><p id="signatureInfo" class="muted" role="status">Pulsa Firmar para abrir el recuadro.</p>
 <p id="consent" class="consent"></p><button class="primary" type="button" id="accept" disabled>Aceptar y firmar</button><p id="acceptHint" class="muted">Escribe tu nombre y pulsa Firmar para continuar.</p>
 <p class="muted">Tu firma y los datos que indiques quedarán vinculados a este PDF y los conservará el emisor para acreditar la autorización. No se comprobará electrónicamente tu identidad ni se realizará ningún pago.</p>
 </form>
-<section id="accepted" hidden><h2>✓ Documento aceptado</h2><p id="acceptedDetails"></p><button class="primary" type="button" id="signedDownload">Descargar documento firmado</button><p class="muted">Se conserva el documento original y la autorización firmada.</p></section>
+<section id="accepted" hidden><h2 id="acceptedTitle">✓ Documento firmado</h2><p id="acceptedDetails"></p><button class="primary" type="button" id="signedDownload">Descargar documento firmado</button><p class="muted">Se conserva el documento original y la autorización firmada.</p></section>
 </section>
 </main>
 <dialog id="signatureDialog" aria-labelledby="signatureTitle" aria-describedby="signatureInstructions">
@@ -18,4 +18,4 @@
  <canvas id="signature" width="800" height="360" aria-label="Recuadro para dibujar la firma"></canvas>
  <div class="signature-actions"><button type="button" class="secondary" id="clear">Borrar</button><button type="button" class="primary" id="saveSignature" disabled>Guardar firma</button></div>
  <p class="muted">Guardar tu firma no envía la aceptación. Podrás revisarla antes de aceptar.</p>
-</dialog><script src="/cloud-sync-config.js?v=3"></script><script src="/firma-core.js?v=2"></script><script src="/firma-cliente.js?v=4"></script></body></html>
+</dialog><script src="/cloud-sync-config.js?v=3"></script><script src="/firma-core.js?v=2"></script><script src="/firma-cliente.js?v=5"></script></body></html>

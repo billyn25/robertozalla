@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=firma-ux-20261229">
+  <link rel="stylesheet" href="styles.css?v=firma-audit-20261229">
   <link rel="stylesheet" href="cloud-sync.css?v=9">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -345,7 +345,7 @@
         </label>
         <span id="documentsCount"></span>
         <div class="documents-filter-bar">
-          <label>Ordenar<select id="documentSort" aria-label="Ordenar documentos"><option value="modified">Últimos cambios</option><option value="date-desc">Fecha reciente primero</option><option value="date-asc">Fecha antigua primero</option><option value="client">Cliente A–Z</option></select></label>
+          <label>Ordenar<select id="documentSort" aria-label="Ordenar documentos"><option value="modified">Último cambio</option><option value="date-desc">Fecha reciente</option><option value="date-asc">Fecha antigua</option><option value="client">Cliente A–Z</option></select></label>
           <label id="documentSignatureFilter" hidden>Firma<select id="documentSignature" aria-label="Filtrar por firma"><option value="all">Todas</option><option value="accepted">Firmados</option><option value="pending">Pendientes de firma</option><option value="none">Sin solicitud activa</option><option value="old">Firma de versión anterior</option></select></label>
           <button type="button" id="documentsAll" aria-pressed="false">Ver todos</button>
           <button type="button" id="refreshDocumentSignatures" hidden>Actualizar firmas ↻</button>
@@ -365,17 +365,18 @@
     <section class="modal__dialog pdf-dialog firma-dialog" role="dialog" aria-modal="true" aria-labelledby="pdfChoiceTitle">
       <header class="pdf-heading"><span class="pdf-file-icon" aria-hidden="true">PDF</span><div><h2 id="pdfChoiceTitle">Generar PDF</h2><p id="pdfChoiceLabel"></p></div><button class="pdf-close" type="button" data-close-modal="pdfChoiceModal" aria-label="Cerrar">×</button></header>
       <div class="firma-choices" id="pdfChoiceOptions">
-        <button type="button" id="pdfChoiceNormal" aria-pressed="false"><strong>PDF normal</strong><small>Sin solicitar firma remota</small></button>
-        <button type="button" id="pdfChoiceSign" aria-pressed="false" hidden><strong>Firma del cliente</strong><small>Envía un enlace para aceptar y firmar</small></button>
+        <button type="button" id="pdfChoiceNormal" aria-pressed="false"><strong>PDF normal</strong><small>Descarga o comparte tu copia</small></button>
+        <button type="button" id="pdfChoiceSign" aria-pressed="false" hidden><strong>Firma del cliente</strong><small>Envía o consulta una solicitud de firma</small></button>
       </div>
       <section id="firmaOwnerPanel" hidden>
         <p id="firmaOwnerStatus" role="status" aria-live="polite"></p>
-        <p id="firmaOwnerHelp">Se crea una copia exacta del documento. Los enlaces anteriores que no estén firmados se anulan al generar otro.</p>
-        <button type="button" class="firma-main" id="firmaCreate">Generar enlace privado</button>
+        <p id="firmaOwnerHelp">El cliente podrá revisar y firmar una copia de este documento sin iniciar sesión.</p>
+        <button type="button" class="firma-main" id="firmaCreate">Preparar enlace para el cliente</button><button type="button" class="firma-retry" id="firmaRefresh" hidden>Volver a consultar</button><p id="firmaIssueNotice" role="status" hidden></p>
         <div id="firmaSharePanel" hidden>
-          <label for="firmaLink">Enlace privado del cliente</label><input id="firmaLink" readonly autocomplete="off" spellcheck="false">
-          <div class="firma-share"><button type="button" id="firmaCopy">Copiar enlace</button><button type="button" id="firmaShareLink">Compartir enlace</button></div>
-          <small>Envíalo solo a tu cliente. Quien tenga el enlace podrá leer y firmar este PDF.</small>
+          <strong>Enlace listo para enviar</strong>
+          <div class="firma-share"><button type="button" id="firmaShareLink">Compartir con cliente</button><button type="button" id="firmaCopy">Copiar enlace</button></div>
+          <details id="firmaLinkDetails"><summary>Ver enlace privado</summary><label class="sr-only" for="firmaLink">Enlace privado del cliente</label><input id="firmaLink" readonly autocomplete="off" spellcheck="false"></details>
+          <small>Compártelo solo con tu cliente. Copia o comparte el enlace antes de cerrar.</small>
         </div>
         <div id="firmaHistory"></div>
       </section>
@@ -420,6 +421,6 @@
   <script src="cloud-sync-core.js?v=9"></script>
   <script src="cloud-sync-ui.js?v=14-firma-sesion"></script>
   <script src="firma-core.js?v=2"></script>
-  <script src="app.js?v=firma-ux-20261229"></script>
+  <script src="app.js?v=firma-audit-20261229"></script>
 </body>
 </html>
