@@ -222,7 +222,7 @@
     counters: loadJSON(STORAGE.counters, {}),
     currentDocumentId: null,
     automaticNumber: null,
-    documentFolderId: null,
+    documentFolderId: null, documentListAll: false,
     privateCloudDrafts: loadJSON(PRIVATE_CLOUD_DRAFTS, []),
     subtotalMode: 'combined',
     grandTotalMode: 'auto',
@@ -780,13 +780,19 @@
     els.saveDocumentBtn.addEventListener('click', saveCurrentDocument);
     els.documentsBtn.addEventListener('click', () => {
       els.documentSearch.value = '';
-      state.documentFolderId = null;
+      state.documentFolderId = null;state.documentListAll=false;firmaEl('documentSignature').value='all';
       renderDocumentsList();
       openModal(els.documentsModal);
     });
     els.documentSearch.addEventListener('input', renderDocumentsList);
+    firmaEl('documentSort').addEventListener('change',()=>{if(!state.documentFolderId)state.documentListAll=true;renderDocumentsList();});
+    firmaEl('documentSignature').addEventListener('change',renderDocumentsList);
+    firmaEl('documentsAll').addEventListener('click',()=>{state.documentListAll=!state.documentListAll;state.documentFolderId=null;els.documentSearch.value='';firmaEl('documentSignature').value='all';renderDocumentsList();});
+    firmaEl('refreshDocumentSignatures').addEventListener('click',()=>void refreshHistorySignatures());
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&els.documentsModal.classList.contains('is-open')){if(!firmaAllowed())renderDocumentsList();else void refreshHistorySignatures();}});
+    for(const event of ['offline','online'])window.addEventListener(event,()=>{if(els.documentsModal.classList.contains('is-open'))renderDocumentsList();});
     els.documentsFolderBack.addEventListener('click',()=>{
-      state.documentFolderId=null;els.documentSearch.value='';renderDocumentsList();
+      state.documentFolderId=null;state.documentListAll=false;els.documentSearch.value='';firmaEl('documentSignature').value='all';renderDocumentsList();
     });
     els.documentsList.addEventListener('click', handleDocumentListAction);
 
@@ -1816,14 +1822,30 @@
       .sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
   }
 
+  function compareDocuments(a,b,mode){
+    const af=a.fields||{},bf=b.fields||{},recent=()=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));
+    if(mode==='client')return String(af.clientName||af.clientCompany||'').localeCompare(String(bf.clientName||bf.clientCompany||''),'es',{sensitivity:'base',numeric:true})||recent();
+    if(mode==='date-desc'||mode==='date-asc'){
+      const valid=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:'';const x=valid(af.documentDate),y=valid(bf.documentDate);
+      if(!x||!y)return x?-1:y?1:recent();return (mode==='date-asc'?x.localeCompare(y):y.localeCompare(x))||recent();
+    }return recent();
+  }
+  let historyGeneration=0,historyEntries=[],historyBusy=false,historyPoll=null;
   function renderDocumentsList() {
+    historyGeneration++;historyEntries=[];historyBusy=false;
+    const online=firmaAllowed(),signatureFilter=firmaEl('documentSignature');
+    firmaEl('documentSignatureFilter').hidden=!online;firmaEl('refreshDocumentSignatures').hidden=!online;
+    if(!online)signatureFilter.value='all';
+    const filter=signatureFilter.value;
+    firmaEl('documentSignatureStatus').hidden=true;
+    firmaEl('documentsAll').textContent=state.documentListAll?'Por empresa':'Ver todos';firmaEl('documentsAll').setAttribute('aria-pressed',String(state.documentListAll));
     const query = normalizeSearch(els.documentSearch.value);
     const companyNameFor = record => originalIssuer(record)?.name || state.companies.find(c=>c.id===record.companyId)?.name || 'Empresa eliminada';
     const groups=groupVisibleDocuments(state.documents,canViewDocumentRecord,companyNameFor);
     const visible=groups.flatMap(group=>group.documents);
     const activeGroup=groups.find(group=>group.id===state.documentFolderId);
     if(!activeGroup)state.documentFolderId=null;
-    const folderView=!query&&!activeGroup;
+    const folderView=!query&&!activeGroup&&!state.documentListAll&&filter==='all';
     els.documentsFolderNav.hidden=!activeGroup||!!query;
     els.documentsFolderName.textContent=activeGroup?.name||'';
     els.documentsList.classList.toggle('is-folders',folderView);
@@ -1844,7 +1866,7 @@
       return normalizeSearch(searchable).includes(query);
     });
 
-    filtered.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+    filtered.sort((a,b)=>compareDocuments(a,b,firmaEl('documentSort').value));
     els.documentsCount.textContent = folderView ? `${visible.length} ${visible.length===1?'documento':'documentos'}` : `${filtered.length} de ${visible.length}`;
     els.documentsList.replaceChildren();
 
@@ -1908,8 +1930,10 @@
         span.textContent = text;
         meta.appendChild(span);
       });
-      const firmaBadge=document.createElement('span');firmaBadge.className='firma-history-badge';firmaBadge.hidden=true;meta.appendChild(firmaBadge);
-      firmaBadges.push({record:documentData,badge:firmaBadge});
+      const firmaBadge=document.createElement('button');firmaBadge.type='button';firmaBadge.className='firma-history-badge';firmaBadge.hidden=true;firmaBadge.title='Consultar firma del cliente';meta.appendChild(firmaBadge);
+      firmaBadge.addEventListener('click',()=>{if(!firmaAllowed()||!canViewDocumentRecord(documentData))return;openPdfChoice(documentData.id,firmaBadge);if(firmaEl('pdfChoiceModal').classList.contains('is-open'))firmaEl('pdfChoiceSign').click();});
+      if(filter!=='all')card.hidden=true;
+      firmaBadges.push({record:documentData,badge:firmaBadge,card});
       info.append(title, meta);
 
       const actions = document.createElement('div');
@@ -1923,7 +1947,7 @@
       card.append(info, actions);
       els.documentsList.appendChild(card);
     });
-    void decorateFirmaBadges(firmaBadges);
+    historyEntries=firmaBadges;void refreshHistorySignatures();
   }
 
   function handleDocumentListAction(event) {
@@ -1931,7 +1955,7 @@
     if(folder){
       const id=folder.dataset.docFolder;
       if(state.documents.some(record=>(record.companyId||'')===id&&canViewDocumentRecord(record))){
-        state.documentFolderId=id;els.documentSearch.value='';renderDocumentsList();
+        state.documentFolderId=id;state.documentListAll=false;els.documentSearch.value='';renderDocumentsList();
       }
       return;
     }
@@ -2085,26 +2109,32 @@
     firmaEl('pdfChoiceLabel').textContent=[fields.documentType,fields.documentNumber].filter(Boolean).join(' · ');
     openModal(firmaEl('pdfChoiceModal'));
   }
-  async function decorateFirmaBadges(entries){
-    if(!firmaAllowed()||!cloudSync.signatureAvailable?.()||!entries.length)return;
+  async function refreshHistorySignatures(){
+    if(historyBusy||!firmaAllowed()||!historyEntries.length)return;
+    const generation=historyGeneration,entries=historyEntries.slice(),filter=firmaEl('documentSignature').value,status=firmaEl('documentSignatureStatus');
+    historyBusy=true;status.hidden=false;status.textContent='Comprobando firmas…';
+    const valid=()=>generation===historyGeneration&&firmaAllowed();let shown=0,failed=false;
     try{
       for(let offset=0;offset<entries.length;offset+=100){
-        const group=entries.slice(offset,offset+100);
-        const rows=await cloudSync.signatureRpc('status',{p_document_ids:group.map(x=>x.record.id)});
-        if(!cloudSync.signatureAvailable?.()||!Array.isArray(rows))return;
+        const group=entries.slice(offset,offset+100),rows=await cloudSync.signatureRpc('status',{p_document_ids:group.map(x=>x.record.id)});
+        if(!valid())return;if(!Array.isArray(rows))throw Error('No se pudo consultar la firma.');
         for(const entry of group){
-          if(!entry.badge.isConnected||!canViewDocumentRecord(entry.record))continue;
-          const result=rows.find(r=>r.document_id===entry.record.id);
-          if(!result)continue;
-          const company=firmaCompany(entry.record);
-          if(!company)continue;
-          const same=result.document_version===await firmaVersion(entry.record,company);
-          if(!entry.badge.isConnected||!cloudSync.signatureAvailable?.()||!canViewDocumentRecord(entry.record))continue;
-          entry.badge.textContent=(result.status==='accepted'?'✓ Autorizado':'Pendiente de firma')+(same?'':' · versión anterior');
-          entry.badge.hidden=false;entry.badge.dataset.status=result.status;
+          if(!valid())return;if(!entry.badge.isConnected||!canViewDocumentRecord(entry.record))continue;
+          const result=rows.find(r=>r.document_id===entry.record.id);let category='none';
+          if(result){const company=firmaCompany(entry.record);if(!company){category='unknown';}else{
+            const same=result.document_version===await firmaVersion(entry.record,company);if(!valid())return;
+            category=same?result.status:'old';entry.badge.textContent=(result.status==='accepted'?'✓ Firmado · '+F().time(result.accepted_at):'Pendiente de firma')+(same?'':' · versión anterior');
+            entry.badge.hidden=false;entry.badge.dataset.status=category;
+          }}else{entry.badge.hidden=true;entry.badge.textContent='';delete entry.badge.dataset.status;}
+          if(category==='unknown'){entry.badge.hidden=true;entry.badge.textContent='';}
+          entry.card.hidden=filter!=='all'&&category!==filter;if(!entry.card.hidden)shown++;
         }
       }
-    }catch(_){/* Optional remote status never interferes with local document history. */}
+    }catch(_){failed=true;if(valid()){for(const entry of entries){entry.badge.hidden=true;entry.badge.textContent='';delete entry.badge.dataset.status;entry.card.hidden=filter!=='all';}shown=filter==='all'?entries.length:0;}}
+    finally{if(generation===historyGeneration){historyBusy=false;if(!valid())return;
+      status.hidden=false;status.textContent=failed?'No se pudieron comprobar todas las firmas. Pulsa Actualizar firmas.':filter!=='all'&&!shown?'No hay documentos con ese estado.': 'Firmas actualizadas · '+new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+      if(filter!=='all')els.documentsCount.textContent=`${shown} de ${entries.length}`;
+    }}
   }
   function firmaButton(text,fn){
     const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',fn);return b;
@@ -2126,7 +2156,7 @@
       if(!Array.isArray(rows))throw Error('No se pudo consultar la firma.');
       const accepted=rows.find(r=>r.document_version===version&&r.status==='accepted');
       const pending=rows.find(r=>r.document_version===version&&r.status==='pending');
-      firmaMessage(accepted?'✓ Autorizado · '+F().time(accepted.accepted_at):pending?'Pendiente de firma':'Sin autorización remota para esta versión');
+      firmaMessage(accepted?'✓ Autorizado · '+F().time(accepted.accepted_at):pending?'Pendiente de firma':'Esta versión todavía no está firmada');
       create.disabled=!!accepted;
       for(const row of rows.filter(r=>r.status==='accepted'||r.status==='pending')){
         const section=document.createElement('div');section.className='firma-history-row';const caption=document.createElement('strong');
@@ -2977,6 +3007,7 @@ async function vConsentSignatures(doc,y,f,sigs){
 
   function openModal(modal) {
     modal.classList.add('is-open');
+    if(modal.id==='documentsModal'){clearInterval(historyPoll);historyPoll=setInterval(()=>{if(!document.hidden&&modal.classList.contains('is-open'))void refreshHistorySignatures();},20000);}
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
     requestAnimationFrame(() => modal.querySelector('button, input, select, textarea')?.focus());
@@ -2984,6 +3015,7 @@ async function vConsentSignatures(doc,y,f,sigs){
 
   function closeModal(modal) {
     if (!modal) return;
+    if(modal.id==='documentsModal'){clearInterval(historyPoll);historyPoll=null;historyGeneration++;historyEntries=[];historyBusy=false;}
     if(modal.id==='pdfChoiceModal'){clearInterval(firmaPoll);firmaGeneration++;firmaNewLink='';firmaRetry=null;firmaEl('firmaLink').value='';firmaEl('firmaSharePanel').hidden=true;firmaEl('firmaHistory').replaceChildren();firmaMessage('');}
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');

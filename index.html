@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=firma-sesion-20261229">
+  <link rel="stylesheet" href="styles.css?v=firma-ux-20261229">
   <link rel="stylesheet" href="cloud-sync.css?v=9">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -344,6 +344,13 @@
           <input id="documentSearch" type="search" aria-label="Buscar por cliente, número, fecha o empresa" placeholder="Buscar cliente, número, fecha o empresa">
         </label>
         <span id="documentsCount"></span>
+        <div class="documents-filter-bar">
+          <label>Ordenar<select id="documentSort" aria-label="Ordenar documentos"><option value="modified">Últimos cambios</option><option value="date-desc">Fecha reciente primero</option><option value="date-asc">Fecha antigua primero</option><option value="client">Cliente A–Z</option></select></label>
+          <label id="documentSignatureFilter" hidden>Firma<select id="documentSignature" aria-label="Filtrar por firma"><option value="all">Todas</option><option value="accepted">Firmados</option><option value="pending">Pendientes de firma</option><option value="none">Sin solicitud activa</option><option value="old">Firma de versión anterior</option></select></label>
+          <button type="button" id="documentsAll" aria-pressed="false">Ver todos</button>
+          <button type="button" id="refreshDocumentSignatures" hidden>Actualizar firmas ↻</button>
+          <p id="documentSignatureStatus" role="status" aria-live="polite" hidden></p>
+        </div>
       </div>
       <nav class="documents-folder-nav" id="documentsFolderNav" hidden aria-label="Carpeta actual">
         <button type="button" id="documentsFolderBack">‹ Todas las empresas</button>
@@ -413,6 +420,6 @@
   <script src="cloud-sync-core.js?v=9"></script>
   <script src="cloud-sync-ui.js?v=14-firma-sesion"></script>
   <script src="firma-core.js?v=2"></script>
-  <script src="app.js?v=firma-sesion-20261229"></script>
+  <script src="app.js?v=firma-ux-20261229"></script>
 </body>
 </html>

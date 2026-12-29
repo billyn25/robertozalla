@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Firmar documento</title><link rel="stylesheet" href="/firma-cliente.css?v=2"></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Firmar documento</title><link rel="stylesheet" href="/firma-cliente.css?v=3"></head>
 <body><main><header><span class="marca">PARTE DIGITAL</span><h1>Firma del cliente</h1><p id="subtitle">Cargando el documento privado…</p></header>
-<p id="message" role="status" aria-live="polite"></p>
-<section id="document" hidden><div class="summary"><strong id="documentTitle"></strong><p id="expiry"></p><a id="openPdf" target="_blank" rel="noopener noreferrer">Ver PDF original</a><a id="downloadOriginal" download>Descargar PDF original</a><p class="muted">Abre o descarga el PDF antes de aceptar. Después puedes volver aquí para firmar.</p></div>
+<div id="loading" role="status"><span class="spinner" aria-hidden="true"></span> Preparando documento…</div><p id="message" role="status" aria-live="polite"></p><button id="retry" class="secondary" type="button" hidden>Volver a intentar</button>
+<section id="document" hidden><div class="summary"><strong id="documentTitle"></strong><p id="expiry"></p><button type="button" id="openPdf" aria-expanded="false" aria-controls="preview">Ver PDF original</button><a id="downloadOriginal" download>Descargar PDF original</a><div id="preview" hidden><p id="previewStatus" role="status"></p><div id="previewPage" aria-label="Vista previa del documento"></div><nav id="pageControls" hidden aria-label="Páginas del PDF"><button type="button" id="prevPage">‹ Anterior</button><span id="pageNumber"></span><button type="button" id="nextPage">Siguiente ›</button></nav><button type="button" class="secondary" id="closePreview">Cerrar vista previa</button></div><p class="muted">Puedes revisar el PDF aquí mismo o descargar una copia.</p></div>
 <form id="acceptForm" hidden>
 <label for="signer">Nombre y apellidos</label><input id="signer" name="signer" maxlength="120" minlength="2" autocomplete="name" required>
 <label for="signerDni">DNI/NIE <span class="muted">(opcional)</span></label><input id="signerDni" name="signerDni" maxlength="20" pattern="[A-Za-z0-9 \-]{3,20}" autocomplete="off" autocapitalize="characters" placeholder="Solo si deseas indicarlo">
 <label for="signature">Firma con el dedo o el ratón</label><canvas id="signature" width="800" height="260" aria-label="Firma del cliente"></canvas><button type="button" class="secondary" id="clear">Borrar firma</button>
-<p id="consent" class="consent"></p><button class="primary" type="submit" id="accept">Aceptar y firmar</button>
+<p id="consent" class="consent"></p><button class="primary" type="submit" id="accept" disabled>Aceptar y firmar</button><p id="acceptHint" class="muted">Escribe tu nombre y dibuja tu firma para continuar.</p>
 <p class="muted">Tu firma y los datos que indiques quedarán vinculados a este PDF y los conservará el emisor para acreditar la autorización. No se comprobará electrónicamente tu identidad ni se realizará ningún pago.</p>
 </form>
 <section id="accepted" hidden><h2>✓ Documento aceptado</h2><p id="acceptedDetails"></p><button class="primary" type="button" id="signedDownload">Descargar PDF autorizado</button><p class="muted">Se conserva el documento original y la autorización firmada.</p></section>
 </section>
-</main><script src="/cloud-sync-config.js?v=3"></script><script src="/firma-core.js?v=2"></script><script src="/firma-cliente.js?v=2"></script></body></html>
+</main><script src="/cloud-sync-config.js?v=3"></script><script src="/firma-core.js?v=2"></script><script src="/firma-cliente.js?v=3"></script></body></html>
