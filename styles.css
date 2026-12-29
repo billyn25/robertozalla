@@ -2960,3 +2960,29 @@ body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!importan
 @media screen and (max-width: 390px) {
   #documentsModal .document-card__actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 }
+
+/* PDF choice and optional remote acceptance */
+.firma-dialog{width:min(100%,460px);max-height:calc(100dvh - 26px);overflow:auto}
+.firma-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.firma-choices button{min-height:84px;border:1px solid #c9dacf;background:#f6faf7;border-radius:12px;padding:12px;text-align:left;color:#294a36}
+.firma-choices button:first-child{background:#306848;color:#fff;border-color:#306848}
+.firma-choices strong,.firma-choices small{display:block}
+.firma-choices small{font-weight:400;font-size:12px;line-height:1.35;margin-top:6px;opacity:.9}
+#firmaOwnerPanel{padding-top:12px;border-top:1px solid #d6e1d9;display:grid;gap:9px}
+#firmaOwnerPanel[hidden],#firmaSharePanel[hidden]{display:none}
+#firmaOwnerStatus{font-size:14px;font-weight:650;color:#275d3d;margin:0}
+#firmaOwnerHelp,#firmaSharePanel small{font-size:12px;color:#56665c;line-height:1.4;margin:0}
+.firma-main{background:#306848;color:#fff;border:none;border-radius:11px;padding:12px;font-weight:700;min-height:46px}
+.firma-main:disabled{opacity:.55}
+#firmaSharePanel{display:grid;gap:8px}#firmaSharePanel label{font-size:12px;font-weight:700}
+#firmaLink{width:100%;padding:10px;border:1px solid #bbd0c0;border-radius:7px;min-width:0}
+.firma-share{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.firma-share button,.firma-history-row button{border:1px solid #c9dacf;background:#f5f9f6;color:#285737;border-radius:8px;padding:9px;min-height:40px;font-weight:650}
+.firma-history-row{display:flex;flex-wrap:wrap;gap:7px;border-top:1px solid #dce5dd;padding:10px 0}
+.firma-history-row strong{width:100%;font-size:13px;color:#315b40}
+@media(max-width:500px){#pdfChoiceModal.is-open{display:grid;place-items:end center;padding:10px}.firma-dialog{padding:16px;max-height:calc(100dvh - 20px)}.firma-choices{grid-template-columns:1fr 1fr}}
+
+#pdfChoiceModal.is-open{display:grid;place-items:center;padding:12px}
+@media(max-width:500px){#pdfChoiceModal.is-open{place-items:end center;padding:10px}}
+
+.firma-history-badge{display:inline-flex!important;align-items:center;color:#8a5e21;background:#fff3dd;font-size:12px;padding:3px 8px;border-radius:20px;font-weight:650}.firma-history-badge[data-status=accepted]{color:#22633b;background:#deefe1}.firma-history-badge[hidden]{display:none!important}

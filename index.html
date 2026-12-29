@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=history-pdf-20261209">
+  <link rel="stylesheet" href="styles.css?v=firma-opcional-2-20261229">
   <link rel="stylesheet" href="cloud-sync.css?v=9">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -353,6 +353,28 @@
     </section>
   </div>
 
+  <div class="modal" id="pdfChoiceModal" aria-hidden="true">
+    <div class="modal__backdrop" data-close-modal="pdfChoiceModal"></div>
+    <section class="modal__dialog pdf-dialog firma-dialog" role="dialog" aria-modal="true" aria-labelledby="pdfChoiceTitle">
+      <header class="pdf-heading"><span class="pdf-file-icon" aria-hidden="true">PDF</span><div><h2 id="pdfChoiceTitle">Generar PDF</h2><p id="pdfChoiceLabel"></p></div><button class="pdf-close" type="button" data-close-modal="pdfChoiceModal" aria-label="Cerrar">×</button></header>
+      <div class="firma-choices">
+        <button type="button" id="pdfChoiceNormal"><strong>PDF normal</strong><small>Sin solicitar firma remota</small></button>
+        <button type="button" id="pdfChoiceSign"><strong>Firma del cliente</strong><small>Envía un enlace para aceptar y firmar</small></button>
+      </div>
+      <section id="firmaOwnerPanel" hidden>
+        <p id="firmaOwnerStatus" role="status" aria-live="polite"></p>
+        <p id="firmaOwnerHelp">Se crea una copia exacta del documento. Los enlaces anteriores que no estén firmados se anulan al generar otro.</p>
+        <button type="button" class="firma-main" id="firmaCreate">Generar enlace privado</button>
+        <div id="firmaSharePanel" hidden>
+          <label for="firmaLink">Enlace privado del cliente</label><input id="firmaLink" readonly autocomplete="off" spellcheck="false">
+          <div class="firma-share"><button type="button" id="firmaCopy">Copiar enlace</button><button type="button" id="firmaShareLink">Compartir enlace</button></div>
+          <small>Envíalo solo a tu cliente. Quien tenga el enlace podrá leer y firmar este PDF.</small>
+        </div>
+        <div id="firmaHistory"></div>
+      </section>
+    </section>
+  </div>
+
   <div class="modal" id="pdfModal" aria-hidden="true">
     <div class="modal__backdrop" data-close-modal="pdfModal"></div>
     <section class="modal__dialog pdf-dialog" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
@@ -389,7 +411,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" integrity="sha384-Xl/CUCfJbzsngMp0CFxkmF0VW/8C160IsGujqeQlIhaGxKz2+JsIGORFqtCPeldF" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="cloud-sync-config.js?v=3"></script>
   <script src="cloud-sync-core.js?v=9"></script>
-  <script src="cloud-sync-ui.js?v=12"></script>
-  <script src="app.js?v=duplicate-consent-20261226"></script>
+  <script src="cloud-sync-ui.js?v=13-firma"></script>
+  <script src="firma-core.js?v=2"></script>
+  <script src="app.js?v=firma-opcional-20261229"></script>
 </body>
 </html>

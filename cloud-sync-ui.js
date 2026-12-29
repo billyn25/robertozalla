@@ -514,8 +514,21 @@
       // session never opens or briefly flashes the dialog on ordinary startup.
       open(false).then(()=>{if(!owner&&!viewerId&&!panel.open)panel.showModal();}).catch(()=>{});
     }
+    async function signatureRpc(action, args) {
+      if(recovering||!navigator.onLine)throw Error('Conéctate e inicia sesión para solicitar la firma.');
+      const bound=readMeta().data.ownerId;
+      if(!bound)throw Error('Inicia sesión en tu cuenta de Parte Digital para solicitar la firma.');
+      await verifyOwner(bound);
+      const gen=authGeneration;
+      const allowed=new Set(['issue','list','status','get','cancel']);
+      if(!allowed.has(action))throw Error('Operación no disponible.');
+      const result=await client.rpc('parte_firma_'+action,args);
+      if(gen!==authGeneration||!owner||owner.id!==bound)throw Error('La sesión ha terminado.');
+      if(result.error)throw Error('No se pudo completar la solicitud de firma. Comprueba la conexión e inténtalo de nuevo.');
+      return result.data;
+    }
     return {
-      notifyChange,canViewDocument,enrollEditedDocument,beforeDelete,
+      signatureRpc,signatureAvailable:()=>Boolean(owner&&viewerId===owner.id&&!recovering),notifyChange,canViewDocument,enrollEditedDocument,beforeDelete,
       documentStatus(record) {
         if(!viewerId || !canViewDocument(record))return Promise.resolve('local');
         try { return Core.documentSyncStatus(readMeta().data, record).then(status =>
