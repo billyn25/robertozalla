@@ -7,7 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'..','cloud-sync-ui.js'),'utf8'
 
 function harness({registrationEnabled=true,allowed=true,confirmAction=true,localCompany=null,remoteCompany=null,initialUser=null,sessionGate=null,locationSearch='',locationHash='',localDocuments=[{id:'old-local'}],initialMeta=null,online=true,beforeSignOut=()=>true,importedIds=[],accessGate=null}={}) {
   let profile=localCompany&&structuredClone(localCompany), cloud=remoteCompany&&{owner_id:'userAllowed',kind:'company',entity_id:remoteCompany.id,company_id:remoteCompany.id,payload:structuredClone(remoteCompany),revision:1,deleted_at:null};
-  const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[]};
+  const map=new Map(), writes=new Map(), calls={signup:0,login:0,otp:0,access:0,read:0,write:0,download:0,scrolls:[],focuses:[],signature:0};
   if(initialMeta)writes.set('parte-digital.cloud-sync.v1',JSON.stringify(initialMeta));
   function element(tag='div') {
     return {tag,type:'',dataset:{},children:[],handlers:{},hidden:false,open:false,value:'',checked:false,textContent:'',
@@ -41,7 +41,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
       async signUp(){calls.signup++;return {data:{user:{id:'new-user'},session:null}}},
       async signOut(){user=null;return {data:{}}}
     },
-    async rpc(name,args){if(name==='parte_sync_can_use'){calls.access++;if(accessGate)await accessGate;return {data:allowed}}calls.write++;if(!cloud||args.p_expected_revision!==cloud.revision)throw Error('PARTE_VERSION_CONFLICT');cloud={...cloud,payload:structuredClone(args.p_payload),revision:cloud.revision+1};return {data:cloud}},
+    async rpc(name,args){if(name==='parte_sync_can_use'){calls.access++;if(accessGate)await accessGate;return {data:allowed}}if(name.startsWith('parte_firma_')){calls.signature++;return {data:[]}}calls.write++;if(!cloud||args.p_expected_revision!==cloud.revision)throw Error('PARTE_VERSION_CONFLICT');cloud={...cloud,payload:structuredClone(args.p_payload),revision:cloud.revision+1};return {data:cloud}},
     from(){calls.read++;const builder={select(){return builder},eq(){return builder},order(){return builder},async range(){return {data:cloud?[structuredClone(cloud)]:[]}}};return builder}
   };
   const window={
@@ -57,7 +57,7 @@ function harness({registrationEnabled=true,allowed=true,confirmAction=true,local
   const button=map.get('cloudSyncBtn'),panel=map.get('panel');
   const action=async name=>panel.handlers.click({target:{closest:()=>({dataset:{action:name}})}});
   const submit=async()=>login.handlers.submit({preventDefault(){}});
-  return {instance,button,panel,login,action,submit,map,storage,writes,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud,emitAuth(event,session){user=session?.user||null;authHandler?.(event,session)}};
+  return {instance,button,panel,login,action,submit,map,storage,writes,calls,nav,appbar,profile:()=>profile,cloud:()=>cloud,expireSession(){user=null;},emitAuth(event,session){user=session?.user||null;authHandler?.(event,session)}};
 }
 
 const ready=()=>new Promise(r=>setImmediate(r));
@@ -225,4 +225,18 @@ test('stale authorization response after an intervening sign-out does not reveal
  const h=harness({initialMeta:meta,initialUser:{id:'userAllowed',email:'dummy@example.invalid'},localDocuments:[cached],accessGate});
  await ready();assert.equal(h.calls.access,1);assert.equal(h.instance.canViewDocument(cached),false);
  h.emitAuth('SIGNED_OUT',null);release();await ready();assert.equal(h.instance.canViewDocument(cached),false);
+});
+
+test('remote PDF signature is available only in the authenticated owner session and stale auth never leaks technical errors',async()=>{
+ const h=harness();await ready();
+ assert.equal(h.instance.signatureAvailable(),false);
+ await assert.rejects(h.instance.signatureRpc('list',{p_document_id:'test'}),error=>error.code==='PARTE_FIRMA_LOGIN');
+ assert.equal(h.calls.signature,0);
+ await h.action('login');h.login.elements.email.value='dummy@example.invalid';h.login.elements.password.value='eight888';await h.submit();
+ assert.equal(h.instance.signatureAvailable(),true);
+ assert.deepEqual(await h.instance.signatureRpc('status',{p_document_ids:['test']}),[]);
+ assert.equal(h.calls.signature,1);
+ h.expireSession();
+ await assert.rejects(h.instance.signatureRpc('issue',{}),error=>error.code==='PARTE_FIRMA_LOGIN'&&!error.message.includes('PARTE_AUTH_REQUIRED'));
+ assert.equal(h.calls.signature,1);assert.equal(h.instance.signatureAvailable(),false);
 });

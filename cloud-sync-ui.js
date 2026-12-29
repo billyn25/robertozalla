@@ -62,7 +62,7 @@
     const conflictBox=$('parteCloudConflicts');
     const loginSubmit=$('parteCloudLoginSubmit'), enrollBtn=$('parteCloudEnroll');
     let mode='login',recovering=String(location.hash||'').includes('type=recovery');
-    let sdk, client, owner=null, viewerId=null, offlineAccount=null, authGeneration=0, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
+    let sdk, client, clientPromise=null, owner=null, viewerId=null, offlineAccount=null, authGeneration=0, busy=false, timer, rerun=false, backupFingerprint=null, conflicts=[], suppressAuto=false, lastRemoteStamp=null, polling=false;
     const report = (text,tone=owner?'connected':offlineAccount?'warning':'signed-out') => {
       stateEl.textContent=text;stateEl.dataset.status=tone;button.dataset.status=tone;button.title=text;
       const label={connected:'Conectada',warning:'Pendiente',syncing:'Sincronizando', 'signed-out':'Sin sesión'}[tone]||'Sin sesión';
@@ -241,6 +241,9 @@
     }
     async function ensureClient() {
       if(client)return client;
+      if(clientPromise)return clientPromise;
+      // Concurrent startup, sync and signature checks must use one SDK/auth listener.
+      clientPromise=(async()=>{
       sdk=await loadVendor();
       client=sdk.createClient(config.url, config.publishableKey, {
         auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'parte-digital.supabase.auth.v1'}
@@ -253,6 +256,8 @@
         }
       });
       return client;
+      })();
+      try{return await clientPromise;}catch(error){client=null;throw error;}finally{clientPromise=null;}
     }
     async function verifyOwner(expected) {
       const c=await ensureClient();
@@ -514,21 +519,38 @@
       // session never opens or briefly flashes the dialog on ordinary startup.
       open(false).then(()=>{if(!owner&&!viewerId&&!panel.open)panel.showModal();}).catch(()=>{});
     }
+    function signatureAuthError() {
+      const error=Error('La sesión de Nube no está activa. Inicia sesión para solicitar la firma. El PDF normal sigue disponible.');
+      error.code='PARTE_FIRMA_LOGIN';
+      return error;
+    }
+    function signatureAvailable(){return Boolean(owner&&viewerId===owner.id&&!recovering&&navigator.onLine!==false);}
     async function signatureRpc(action, args) {
-      if(recovering||!navigator.onLine)throw Error('Conéctate e inicia sesión para solicitar la firma.');
-      const bound=readMeta().data.ownerId;
-      if(!bound)throw Error('Inicia sesión en tu cuenta de Parte Digital para solicitar la firma.');
-      await verifyOwner(bound);
+      if(navigator.onLine===false)throw Error('Sin conexión. El PDF normal sigue disponible.');
+      let bound;try{bound=readMeta().data.ownerId;}catch(_){throw signatureAuthError();}
+      if(!bound||!signatureAvailable())throw signatureAuthError();
+      try{await verifyOwner(bound);}
+      catch(error){
+        if(error.message==='PARTE_AUTH_REQUIRED'||error.message==='PARTE_ACCOUNT_NOT_ALLOWED'){
+          authGeneration++;owner=null;offlineAccount=null;setViewer(null);suppressAuto=true;renderAccount();throw signatureAuthError();
+        }
+        throw Error('No se pudo comprobar la sesión de Nube. Comprueba tu conexión e inténtalo de nuevo.');
+      }
       const gen=authGeneration;
       const allowed=new Set(['issue','list','status','get','cancel']);
       if(!allowed.has(action))throw Error('Operación no disponible.');
       const result=await client.rpc('parte_firma_'+action,args);
-      if(gen!==authGeneration||!owner||owner.id!==bound)throw Error('La sesión ha terminado.');
-      if(result.error)throw Error('No se pudo completar la solicitud de firma. Comprueba la conexión e inténtalo de nuevo.');
+      if(gen!==authGeneration||!owner||owner.id!==bound)throw signatureAuthError();
+      if(result.error){
+        if(result.error.code==='42501'||result.error.message==='PARTE_FIRMA_LOGIN'||Number(result.error.status)===401){
+          authGeneration++;owner=null;offlineAccount=null;setViewer(null);suppressAuto=true;renderAccount();throw signatureAuthError();
+        }
+        throw Error('No se pudo completar la solicitud de firma. Comprueba la conexión e inténtalo de nuevo.');
+      }
       return result.data;
     }
     return {
-      signatureRpc,signatureAvailable:()=>Boolean(owner&&viewerId===owner.id&&!recovering),notifyChange,canViewDocument,enrollEditedDocument,beforeDelete,
+      signatureRpc,signatureAvailable,notifyChange,canViewDocument,enrollEditedDocument,beforeDelete,
       documentStatus(record) {
         if(!viewerId || !canViewDocument(record))return Promise.resolve('local');
         try { return Core.documentSyncStatus(readMeta().data, record).then(status =>
