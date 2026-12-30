@@ -3014,3 +3014,30 @@ body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!importan
 @media(max-width:500px){#documentsBtn .firma-alerts-badge{top:0;right:0}.firma-alert-row{display:grid}.firma-alert-actions{display:grid;grid-template-columns:1fr 1fr}.firma-alert-actions button{white-space:normal}}
 #firmaAlertsPanel{flex:none;margin:0 18px 10px;max-height:min(36dvh,310px);overflow:auto;overscroll-behavior:contain}
 @media(max-width:500px){#firmaAlertsPanel{margin:0 12px 8px;max-height:34dvh;padding:9px}}
+
+/* Mis documentos: un único scroll. Los filtros y avisos se pueden plegar. */
+#documentsModal .modal__dialog--documents{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+#documentsModal .modal__header{position:sticky;top:0;z-index:2;border-bottom:1px solid #e8eee9;padding-bottom:10px}
+#documentsModal .documents-list{flex:0 0 auto;overflow:visible;overscroll-behavior:auto;min-height:120px}
+#documentsModal #firmaAlertsPanel{overflow:visible;max-height:none;flex:none;margin-top:8px}
+#documentsModal .firma-alerts-header,#documentsModal .documents-filters>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+#documentsModal summary::-webkit-details-marker{display:none}
+#documentsModal .firma-alerts-header>span:first-child{display:grid;gap:3px}
+#documentsModal #firmaAlertsStatus{font-size:12px;color:#415a48}
+#documentsModal .history-chevron{font-size:20px;line-height:1;font-weight:700;flex:0 0 auto;transition:transform .15s ease}
+#documentsModal details[open]>summary>.history-chevron{transform:rotate(180deg)}
+#documentsModal .documents-filters{flex:none;background:#fff;border-bottom:1px solid #e4e9e6}
+#documentsModal .documents-filters>summary{padding:7px 24px;color:#294a36;font-size:14px;font-weight:750}
+#documentsModal .documents-filters>summary>span:first-child{flex:1}
+#documentsModal #filtersActive{font-size:11px;color:#54765f;font-weight:650}
+#documentsModal .documents-tools{grid-template-columns:1fr;padding-top:4px}
+#documentsModal .documents-filters:not([open]) .documents-tools{display:none}
+#documentsModal summary:focus-visible{outline:2px solid #397857;outline-offset:-2px;border-radius:8px}
+@media(max-width:760px){
+ #documentsModal .modal__header{padding:9px 14px}
+ #documentsModal .modal__header p{display:none}
+ #documentsModal .documents-filters>summary{padding:6px 14px}
+ #documentsModal #firmaAlertsPanel{margin:8px 12px 6px;padding:3px 10px}
+ #documentsModal #firmaAlertsPanel[open]{padding-bottom:10px}
+ #documentsModal .documents-folder-nav{flex-shrink:0}
+}

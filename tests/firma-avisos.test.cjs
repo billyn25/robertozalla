@@ -23,3 +23,11 @@ test('private panel only while authorized, avoids optimistic or stale acceptance
  assert.match(cloud,/'alerts','read_alert'/);
  assert.doesNotMatch(app,/localStorage\.setItem\([^\n]*alerts/i);
 });
+test('historial compacto: filtros y avisos plegables, único scroll del diálogo',()=>{
+ assert.match(html,/<details id="firmaAlertsPanel"/);
+ assert.match(html,/<details id="documentFilters"/);
+ assert.match(html,/Buscar y filtrar/);
+ assert.match(app,/firmaEl\('documentFilters'\).open=desktop;firmaEl\('firmaAlertsPanel'\).open=desktop/);
+ assert.match(read('styles.css'),/#documentsModal \.modal__dialog--documents\{overflow-y:auto;overflow-x:hidden/);
+ assert.match(read('styles.css'),/#documentsModal \.documents-list\{flex:0 0 auto;overflow:visible/);
+});

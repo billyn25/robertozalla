@@ -1843,6 +1843,7 @@
     firmaEl('documentSignatureStatus').hidden=true;
     firmaEl('documentsAll').textContent=state.documentListAll?'Por empresa':'Ver todos';firmaEl('documentsAll').setAttribute('aria-pressed',String(state.documentListAll));
     const query = normalizeSearch(els.documentSearch.value);
+    firmaEl('filtersActive').hidden=!query&&filter==='all'&&firmaEl('documentSort').value==='modified';
     const companyNameFor = record => originalIssuer(record)?.name || state.companies.find(c=>c.id===record.companyId)?.name || 'Empresa eliminada';
     const groups=groupVisibleDocuments(state.documents,canViewDocumentRecord,companyNameFor);
     const visible=groups.flatMap(group=>group.documents);
@@ -3090,7 +3091,11 @@ async function vConsentSignatures(doc,y,f,sigs){
 
   function openModal(modal) {
     modal.classList.add('is-open');
-    if(modal.id==='documentsModal'){clearInterval(historyPoll);historyPoll=setInterval(()=>{if(!document.hidden&&modal.classList.contains('is-open'))void refreshHistorySignatures();},20000);}
+    if(modal.id==='documentsModal'){
+      const desktop=!window.matchMedia('(max-width: 760px)').matches;
+      firmaEl('documentFilters').open=desktop;firmaEl('firmaAlertsPanel').open=desktop;
+      modal.querySelector('.modal__dialog').scrollTop=0;
+      clearInterval(historyPoll);historyPoll=setInterval(()=>{if(!document.hidden&&modal.classList.contains('is-open'))void refreshHistorySignatures();},20000);}
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
     requestAnimationFrame(() => modal.querySelector('button, input, select, textarea')?.focus());

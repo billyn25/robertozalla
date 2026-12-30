@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=firma-avisos-20261230">
+  <link rel="stylesheet" href="styles.css?v=historial-compacto-20261230">
   <link rel="stylesheet" href="cloud-sync.css?v=9">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -338,16 +338,17 @@
         </div>
         <button class="modal__close" type="button" data-close-modal="documentsModal" aria-label="Cerrar">×</button>
       </header>
-      <section id="firmaAlertsPanel" class="firma-alerts-panel" aria-label="Firmas recibidas" hidden>
-        <div class="firma-alerts-header"><div><strong>Firmas recibidas</strong><p id="firmaAlertsStatus" role="status" aria-live="polite"></p></div></div>
+      <details id="firmaAlertsPanel" class="firma-alerts-panel" aria-label="Firmas recibidas" hidden>
+        <summary class="firma-alerts-header"><span><strong>Firmas recibidas</strong><span id="firmaAlertsStatus" role="status" aria-live="polite"></span></span><span class="history-chevron" aria-hidden="true">⌄</span></summary>
         <div id="firmaAlertsList"></div>
-      </section>
+      </details>
+      <details id="documentFilters" class="documents-filters" open>
+        <summary><span>Buscar y filtrar<span id="filtersActive" hidden> · activos</span></span><span id="documentsCount"></span><span class="history-chevron" aria-hidden="true">⌄</span></summary>
       <div class="documents-tools">
         <label class="search-field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="documentSearch" type="search" aria-label="Buscar por cliente, número, fecha o empresa" placeholder="Buscar cliente, número, fecha o empresa">
         </label>
-        <span id="documentsCount"></span>
         <div class="documents-filter-bar">
           <label>Ordenar<select id="documentSort" aria-label="Ordenar documentos"><option value="modified">Último cambio</option><option value="date-desc">Fecha reciente</option><option value="date-asc">Fecha antigua</option><option value="client">Cliente A–Z</option></select></label>
           <label id="documentSignatureFilter" hidden>Firma<select id="documentSignature" aria-label="Filtrar por firma"><option value="all">Todas</option><option value="accepted">Firmados</option><option value="pending">Pendientes de firma</option><option value="none">Sin solicitud activa</option><option value="old">Firma de versión anterior</option></select></label>
@@ -356,6 +357,7 @@
           <p id="documentSignatureStatus" role="status" aria-live="polite" hidden></p>
         </div>
       </div>
+      </details>
       <nav class="documents-folder-nav" id="documentsFolderNav" hidden aria-label="Carpeta actual">
         <button type="button" id="documentsFolderBack">‹ Todas las empresas</button>
         <strong id="documentsFolderName"></strong>
@@ -425,6 +427,6 @@
   <script src="cloud-sync-core.js?v=9"></script>
   <script src="cloud-sync-ui.js?v=15-firma-avisos"></script>
   <script src="firma-core.js?v=2"></script>
-  <script src="app.js?v=firma-avisos-20261230"></script>
+  <script src="app.js?v=historial-compacto-20261230"></script>
 </body>
 </html>
