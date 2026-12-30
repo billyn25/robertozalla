@@ -23,3 +23,14 @@ test('public endpoint only exposes token read and accept, owner operations authe
  assert.match(sql,/if r.accepted_at is not null then return parte_firma_private\.detalle\(r\);end if/);
  assert.match(sql,/p_dni text default null/);
 });
+test('the frozen original is verified before adding the signature, box identification fails closed',()=>{
+ const source=fs.readFileSync(join(__dirname,'..','firma-core.js'),'utf8');
+ assert.match(source,/const bytes=await checkPdf\(detail\)/);
+ assert.match(source,/getProducer\(\)!=='jsPDF 2\.5\.1'/);
+ assert.match(source,/found.length===1\?found\[0\]:null/);
+ assert.match(source,/await putSignatureInBox\(doc,box,detail,normal,png,ink\)/);
+ assert.match(source,/if\(!box\)return/);
+ assert.deepEqual(F.fitNameLines('Lucía García',30,s=>s.length),['Lucía García']);
+ const name=F.fitNameLines('A'.repeat(120),30,s=>s.length);
+ assert.equal(name.length,2);assert.ok(name[1].endsWith('(ver anexo)'));assert.ok(name.every(l=>l.length<=30));
+});

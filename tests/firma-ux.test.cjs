@@ -13,3 +13,11 @@ test('viewer uses byte copy, pinned integrity and no PDF transfer to CDN',()=>{a
 test('signature canvas opens only by request and only saved trace is submitted',()=>{const html=read('firma-cliente.html');assert.match(html,/<dialog id="signatureDialog"/);assert.match(html,/id="startSignature" aria-haspopup="dialog"/);assert.match(client,/signatureDialog.showModal\(\)/);assert.match(client,/if\(!signatureDialog.open\|\|activePointer!==null/);assert.match(client,/savedSignature=c.toDataURL/);assert.match(client,/p_signature:savedSignature/);assert.match(client,/form.addEventListener\('submit',e=>e.preventDefault\(\)\)/);assert.match(html,/type="button" id="accept"/);assert.match(html,/>Ver presupuesto<\/button>/);assert.match(html,/>Descargar<\/a>/);});
 test('current pending link has one share action and cannot silently be replaced',()=>{assert.match(app,/create.hidden=!!accepted\|\|canShare/);assert.match(app,/if\(existing.some\(row=>row.status==='pending'\)&&!confirm/);assert.match(app,/if\(firmaLinkId&&\(!pending\|\|pending.id!==firmaLinkId\|\|accepted\)\)clearFirmaLink/);assert.match(app,/firmaEl\('firmaSharePanel'\).hidden=!canShare/);assert.match(app,/firmaEl\('firmaLinkDetails'\).open=true/);assert.match(app,/firmaRefreshing\|\|!firmaAllowed/);});
 test('client confirmation prioritizes signed download and preview provides an explicit zoom',()=>{assert.match(client,/function setZoom\(zoom\)/);assert.match(client,/\$\('document'\).classList.add\('is-accepted'\)/);assert.match(read('firma-cliente.css'),/#document.is-accepted #accepted\{order:-1/);assert.match(read('firma-cliente.html'),/id="zoomPreview" aria-pressed="false"/);});
+test('the current signed version opens its signed document directly; old versions remain separate',()=>{
+ assert.match(app,/firmaEl\('pdfChoiceOptions'\).hidden=!!accepted/);
+ assert.match(app,/accepted\?'Documento firmado':'Generar PDF'/);
+ assert.match(app,/rows.find\(r=>r.document_version===version&&r.status==='accepted'\)/);
+ assert.match(app,/firmaVersion\(latest,latestCompany\)!==version/);
+ assert.match(app,/oldRows=accepted\?activeRows.filter\(r=>r.id!==accepted.id\)/);
+ assert.match(app,/Descargar original/);
+});

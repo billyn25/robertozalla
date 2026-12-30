@@ -3041,3 +3041,15 @@ body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!importan
  #documentsModal #firmaAlertsPanel[open]{padding-bottom:10px}
  #documentsModal .documents-folder-nav{flex-shrink:0}
 }
+
+/* Explicit filter button and a clear, read-only view of the current signed version. */
+#documentsModal .documents-filters>summary{margin:6px 18px 9px;padding:8px 12px;border:1px solid #bfd4c6;border-radius:10px;background:#edf5ef;color:#285d3c;box-shadow:0 1px 2px #214a2c15;font-weight:750}
+#documentsModal .documents-filters>summary:hover,#documentsModal .documents-filters[open]>summary{background:#e2efe5;border-color:#94b29e}
+#documentsModal .history-filter-label{flex:1}
+#documentsModal .history-filter-icon{flex:0 0 18px}
+#pdfChoiceOptions[hidden]{display:none!important}
+#firmaHistory .firma-previous-versions{padding:9px 0;border-top:1px solid #dfe9e1;color:#566b5d}
+#firmaHistory .firma-previous-versions summary{cursor:pointer;font-size:13px;font-weight:650;min-height:38px;display:flex;align-items:center}
+#firmaHistory .firma-previous-versions summary::after{content:'⌄';margin-left:auto}
+#firmaHistory .firma-previous-versions[open] summary::after{content:'⌃'}
+@media(max-width:760px){#documentsModal .documents-filters>summary{margin:4px 12px 8px;padding:7px 10px}}
