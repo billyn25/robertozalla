@@ -537,7 +537,7 @@
         throw Error('No se pudo comprobar la sesión de Nube. Comprueba tu conexión e inténtalo de nuevo.');
       }
       const gen=authGeneration;
-      const allowed=new Set(['issue','list','status','get','cancel']);
+      const allowed=new Set(['issue','list','status','get','cancel','alerts','read_alert']);
       if(!allowed.has(action))throw Error('Operación no disponible.');
       const result=await client.rpc('parte_firma_'+action,args);
       if(gen!==authGeneration||!owner||owner.id!==bound)throw signatureAuthError();

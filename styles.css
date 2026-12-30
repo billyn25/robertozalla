@@ -2997,3 +2997,20 @@ body:has(#parteCloudPanel[open]) .mobile-document-actions {display:none!importan
 #firmaIssueNotice{font-size:13px;color:#8b3c31;background:#fff2ef;border-radius:8px;padding:8px;margin:0}#firmaIssueNotice[hidden]{display:none!important}
 
 #documentsModal .document-card__meta .firma-history-badge{grid-column:1/-1;justify-self:start;max-width:100%}@media(max-width:500px){#documentsModal #documentSort,#documentsModal #documentSignature{font-size:13px!important}}
+
+/* Private signature inbox: unobtrusive counter on Guardadas, actionable entries inside history. */
+#documentsBtn{position:relative}
+#documentsBtn .firma-alerts-badge{display:inline-flex!important;position:absolute;align-items:center;justify-content:center;top:2px;right:2px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#ffc75a;color:#30220d;font-size:10px;font-weight:800;line-height:1;border:1px solid #fff5d5;pointer-events:none}
+#documentsBtn .firma-alerts-badge[hidden],#firmaAlertsPanel[hidden]{display:none!important}
+.firma-alerts-panel{border:1px solid #bbd4c3;background:#f3f9f4;border-radius:12px;padding:12px;margin:0 0 12px;color:#294a36}
+.firma-alerts-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.firma-alerts-header strong{font-size:15px}.firma-alerts-header p{margin:4px 0 0;font-size:12px;color:#415a48}
+.firma-alerts-panel button{border:1px solid #b5cbbd;background:#fff;color:#2d6542;border-radius:8px;padding:7px 10px;min-height:44px;font:inherit;font-weight:650;font-size:12px;cursor:pointer}
+.firma-alerts-panel button:disabled{opacity:.55;cursor:wait}.firma-alerts-panel button:focus-visible{outline:2px solid #397857;outline-offset:2px}
+.firma-alert-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #d5e5d9;padding:9px 0;margin-top:8px;min-width:0}
+.firma-alert-row>div:first-child{min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
+.firma-alert-row strong{font-size:13px}.firma-alert-row span,.firma-alert-more{font-size:12px;color:#46614e}
+.firma-alert-actions{display:flex;gap:6px;flex-shrink:0}.firma-alert-actions button:first-child{background:#306848;color:#fff;border-color:#306848}
+@media(max-width:500px){#documentsBtn .firma-alerts-badge{top:0;right:0}.firma-alert-row{display:grid}.firma-alert-actions{display:grid;grid-template-columns:1fr 1fr}.firma-alert-actions button{white-space:normal}}
+#firmaAlertsPanel{flex:none;margin:0 18px 10px;max-height:min(36dvh,310px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:500px){#firmaAlertsPanel{margin:0 12px 8px;max-height:34dvh;padding:9px}}

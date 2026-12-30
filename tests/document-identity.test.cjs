@@ -104,7 +104,7 @@ test('loss of session conceals active cloud editor and suspends dirty draft rath
  const suspendPrivateCloudDraft=x=>suspended=structuredClone(x),clearPdfReturnRecovery=()=>{},URL={revokeObjectURL:()=>revoke=true};
  const pdfLink={removeAttribute(){}},pdfDownload={removeAttribute(){}},pdfModal={classList:{contains:()=>false}};
  const els={documentsModal:{classList:{contains:()=>false}}};
- const firmaEl=()=>({classList:{contains:()=>false}}),firmaChoice=null,cloudSync={};
+ const firmaEl=()=>({classList:{contains:()=>false}}),firmaChoice=null,cloudSync={},refreshFirmaAlerts=()=>{};
  const makeBlankDocument=()=>({fields:{documentNumber:'next'}}),hydrateDocument=(doc,id)=>{blanked=true;state.currentDocumentId=id;state.dirty=false;};
  const saveDraftNow=()=>{};
  ${pick('clearPrivatePdfOutput')}

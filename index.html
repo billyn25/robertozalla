@@ -7,7 +7,7 @@
   <meta name="description" content="Presupuestos, facturas y partes de trabajo multiempresa, listos para PDF.">
   <title>Parte Digital · Presupuestador multiempresa</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=firma-audit-20261229">
+  <link rel="stylesheet" href="styles.css?v=firma-avisos-20261230">
   <link rel="stylesheet" href="cloud-sync.css?v=9">
   <style>#parteCloudPanel:not([open]){display:none!important}</style>
 </head>
@@ -38,7 +38,7 @@
       </button>
       <button class="action-button action-button--quiet" id="documentsBtn" type="button" aria-label="Mis documentos" title="Mis documentos">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h5l2 2H18.5A1.5 1.5 0 0 1 20 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-12Z"/></svg>
-        <span>Guardadas</span>
+        <span>Guardadas</span><span id="firmaAlertsBadge" class="firma-alerts-badge" hidden></span>
       </button>
       <button class="action-button action-button--quiet" id="saveDocumentBtn" type="button" aria-label="Guardar documento" title="Guardar documento">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12l2 2v14H5V4Z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>
@@ -338,6 +338,10 @@
         </div>
         <button class="modal__close" type="button" data-close-modal="documentsModal" aria-label="Cerrar">×</button>
       </header>
+      <section id="firmaAlertsPanel" class="firma-alerts-panel" aria-label="Firmas recibidas" hidden>
+        <div class="firma-alerts-header"><div><strong>Firmas recibidas</strong><p id="firmaAlertsStatus" role="status" aria-live="polite"></p></div></div>
+        <div id="firmaAlertsList"></div>
+      </section>
       <div class="documents-tools">
         <label class="search-field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -419,8 +423,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" integrity="sha384-Xl/CUCfJbzsngMp0CFxkmF0VW/8C160IsGujqeQlIhaGxKz2+JsIGORFqtCPeldF" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="cloud-sync-config.js?v=3"></script>
   <script src="cloud-sync-core.js?v=9"></script>
-  <script src="cloud-sync-ui.js?v=14-firma-sesion"></script>
+  <script src="cloud-sync-ui.js?v=15-firma-avisos"></script>
   <script src="firma-core.js?v=2"></script>
-  <script src="app.js?v=firma-audit-20261229"></script>
+  <script src="app.js?v=firma-avisos-20261230"></script>
 </body>
 </html>
